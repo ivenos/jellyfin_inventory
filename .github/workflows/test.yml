@@ -1,0 +1,69 @@
+name: Test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the formatting of the plugin
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0
+          dotnet format Jellyfin.Plugin.Inventory --verify-no-changes
+
+      # No moving major tag upstream.
+      - uses: astral-sh/ruff-action@v4.1.0
+        with:
+          version-file: tests/requirements.txt
+          args: format --check
+
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jellyfin: ${{ steps.list.outputs.jellyfin }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: list
+        # Inside the echo the exit status would be the echo's, and an empty matrix passes.
+        run: |
+          releases=$(python3 tests/versions.py --json)
+          echo "jellyfin=$releases" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        jellyfin: ${{ fromJSON(needs.versions.outputs.jellyfin) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - env:
+          TAG: ${{ matrix.jellyfin }}
+        run: JELLYFIN_IMAGE=jellyfin/jellyfin:$TAG sh tests/run.sh

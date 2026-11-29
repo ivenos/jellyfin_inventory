@@ -6,7 +6,9 @@ import pathlib
 import re
 import sys
 
-directory = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "Jellyfin.Plugin.Inventory/Strings")
+directory = pathlib.Path(
+    sys.argv[1] if len(sys.argv) > 1 else "Jellyfin.Plugin.Inventory/Strings"
+)
 
 
 def load(path):
@@ -39,7 +41,9 @@ for path in cultures:
         elif re.search(r"[\u2013\u2014]", value):
             problems.append(f"{key} carries a typographic dash")
         # A placeholder dropped renders a sentence with no number, one invented renders braces.
-        if key in base and sorted(re.findall(r"\{\d+\}", value)) != sorted(re.findall(r"\{\d+\}", base[key])):
+        if key in base and sorted(re.findall(r"\{\d+\}", value)) != sorted(
+            re.findall(r"\{\d+\}", base[key])
+        ):
             problems.append(f"{key} does not carry the placeholders en has")
 
     if problems:
@@ -55,7 +59,12 @@ if not asked:
 unknown = sorted(asked - set(base))
 if unknown:
     failed = True
-    print(f"FAIL {page.name}: " + ", ".join(f"asks for {k}, which en.json has not" for k in unknown))
+    print(
+        f"FAIL {page.name}: "
+        + ", ".join(f"asks for {k}, which en.json has not" for k in unknown)
+    )
 
-print(f"{len(base)} keys across {len(cultures)} cultures, {len(asked)} asked for by the page")
+print(
+    f"{len(base)} keys across {len(cultures)} cultures, {len(asked)} asked for by the page"
+)
 sys.exit(1 if failed else 0)

@@ -3,7 +3,7 @@
 # without arranging one by hand.
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 BROWSER_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.1-noble}"
 # The image carries the browsers but not the library, and the two have to be the same release.
 BROWSER_VERSION=$(printf '%s' "$BROWSER_IMAGE" | sed -n 's/.*:v\([0-9.]*\).*/\1/p')
@@ -16,7 +16,7 @@ INVENTORY_DEMO_DIR="$HOME/.cache/jellyfin_inventory-screenshots-$PORT"
 
 echo "== shots =="
 mkdir -p "$WORK/browser"
-cat > "$WORK/browser/shots.mjs" <<'SHOTS'
+cat >"$WORK/browser/shots.mjs" <<'SHOTS'
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 

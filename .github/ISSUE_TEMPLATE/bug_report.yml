@@ -5,13 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please fill in as much detail as possible. For more detailed server logs, add `"Jellyfin.Plugin.Inventory": "Debug"` to the `Override` block of a `logging.json` in your config directory.
+        For more detailed server logs, add `"Jellyfin.Plugin.Inventory": "Debug"` to the `Override` block of a `logging.json` in your config directory.
+
+        Check anything an AI tool wrote against your own setup before you post it.
 
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: A clear description of the bug.
     validations:
       required: true
 

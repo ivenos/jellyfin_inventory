@@ -8,6 +8,76 @@ on:
 permissions: {}
 
 jobs:
+  description:
+    name: PR title and description
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.pull_request.user.login != github.repository_owner &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.action != 'closed' && github.event.pull_request.state == 'open'
+    concurrency:
+      group: description-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+      TEMPLATE: https://github.com/${{ github.repository }}/blob/main/.github/PULL_REQUEST_TEMPLATE.md
+    steps:
+      - name: Verify the title and description
+        run: |
+          errors="$RUNNER_TEMP/errors.txt"
+          : > "$errors"
+
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^()[:space:]]+\))?!?: [^[:space:]]'
+          [[ "$PR_TITLE" =~ $pattern ]] ||
+            echo "The title becomes the commit subject, so it follows Conventional Commits: a type such as fix or feat, a colon and a short summary, like \"fix: keep the order of recurring events\"." >> "$errors"
+
+          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)//gms; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
+
+          section() {
+            awk -v name="## $1" '/^#{1,2}[ \t]/ { on = ($0 == name); next } on' <<< "$visible"
+          }
+          field() {
+            section "AI assistance" | awk -v want="$1" '
+              BEGIN { n = split("Tools and models|What the AI did|What you checked or changed yourself", keys, "|") }
+              {
+                for (i = 1; i <= n; i++) {
+                  prefix = "- " keys[i] ":"
+                  if (substr($0, 1, length(prefix)) == prefix) { key = keys[i]; $0 = substr($0, length(prefix) + 1); break }
+                }
+                if (key == want) value = value " " $0
+              }
+              END { gsub(/^[ \t]+|[ \t]+$/, "", value); print value }
+            '
+          }
+
+          for name in "Summary" "Test plan" "AI assistance"; do
+            grep -qxF "## $name" <<< "$visible" ||
+              echo "The description has no \"$name\" section. Start from the pull request template: $TEMPLATE" >> "$errors"
+          done
+          for name in "Summary" "Test plan"; do
+            ! grep -qxF "## $name" <<< "$visible" || [ -n "$(section "$name")" ] ||
+              echo "Fill in \"$name\" in the pull request description." >> "$errors"
+          done
+
+          tools=$(field "Tools and models")
+          if ! grep -qxF "## AI assistance" <<< "$visible"; then
+            :
+          elif [ -z "$tools" ]; then
+            echo "Fill in \"Tools and models\" under \"AI assistance\", or write \"None\" if you didn't use AI." >> "$errors"
+          elif ! [[ "${tools,,}" =~ ^none\.?$ ]]; then
+            for name in "What the AI did" "What you checked or changed yourself"; do
+              [ -n "$(field "$name")" ] || echo "Fill in \"$name\" under \"AI assistance\". Without AI, write only \"None\" under \"Tools and models\"." >> "$errors"
+            done
+          fi
+
+          if [ -s "$errors" ]; then
+            sed 's/^/::error::/' "$errors"
+            exit 1
+          fi
+          echo "Description complete."
+
   cla:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -31,6 +101,8 @@ jobs:
       OWNER: ${{ github.repository_owner }}
       OWNER_ID: ${{ github.repository_owner_id }}
       PR_BODY: ${{ github.event.pull_request.body }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_FILES: ${{ github.event.pull_request.changed_files }}
     steps:
       - name: Verify CLA
         id: verify
@@ -48,6 +120,12 @@ jobs:
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
             --jq '.[] | {sha, login: .author.login, name: .commit.author.name, email: .commit.author.email, message: .commit.message}' > "$commits"
 
+          # GitHub lists at most 250 commits and 3000 files of a pull request.
+          listed=$(jq -s length "$commits")
+          if ! [ "$listed" -ge "$PR_COMMITS" ]; then
+            echo "The pull request has $PR_COMMITS commits, of which only $listed can be checked. Split it into smaller pull requests." >> "$errors"
+          fi
+
           jq -rs --arg author "$AUTHOR" --arg owner "$OWNER" '
             .[] | select(.login != $author and .login != $owner)
             | "Commit \(.sha[:7]) is authored by \(.login // "\(.name) <\(.email)>, which is not linked to a GitHub account"). Only the pull request author and the maintainer commit to a pull request."
@@ -61,11 +139,15 @@ jobs:
             | .message | split("\n")[]
             | capture("^co-authored-by:.*<(?<email>[^>]+)>"; "i").email
             | select(ascii_downcase | IN($known[]) | not)
-            | "Commit \($sha[:7]) has a co-author (\(.)) other than the pull request author and the maintainer."
+            | "Commit \($sha[:7]) has a co-author (\(.)) other than the pull request author and the maintainer. AI tools go under \"AI assistance\" in the pull request description, not in commits."
           ' "$commits" >> "$errors"
 
-          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
-          if grep -qxF .github/CLA.md <<< "$files"; then
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, previous_filename}')
+          listed=$(jq -s length <<< "$files")
+          if ! [ "$listed" -ge "$PR_FILES" ]; then
+            echo "The pull request changes $PR_FILES files, of which only $listed can be checked. Split it into smaller pull requests." >> "$errors"
+          fi
+          if jq -r '.filename, .previous_filename // empty' <<< "$files" | grep -qxF .github/CLA.md; then
             echo "The pull request changes .github/CLA.md, which only the maintainer does." >> "$errors"
           fi
 
@@ -96,7 +178,7 @@ jobs:
               "",
               "<details><summary>Pull request description at merge</summary>",
               "",
-              "<pre>\(@html | .[:50000])</pre>",
+              "<pre>\(@html | .[:30000])</pre>",
               "",
               "</details>"
             ] | join("\n"))}

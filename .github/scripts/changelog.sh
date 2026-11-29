@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps CHANGELOG.md: a dependency line for Renovate, the stamp of a release, and its release notes.
+# Keeps CHANGELOG.md: its format check, a dependency line for Renovate, the stamp of a release, and its release notes.
 set -eu
 
 FILE="${CHANGELOG:-CHANGELOG.md}"
@@ -10,7 +10,7 @@ die() {
 }
 
 rewrite() {
-    awk "$@" "$FILE" > "$FILE.tmp" || {
+    awk "$@" "$FILE" >"$FILE.tmp" || {
         status=$?
         rm -f "$FILE.tmp"
         return "$status"
@@ -20,8 +20,13 @@ rewrite() {
 
 dependency() {
     [ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ] || die "a dependency needs a name, the old and the new version"
-    [ ! -f "$FILE" ] || grep -q '^## \[[0-9]' "$FILE" || return 0
+    [ -f "$FILE" ] || die "there is no $FILE"
+    if ! grep -q '^## \[[0-9]' "$FILE"; then
+        echo "changelog: nothing is released yet, so $1 gets no line" >&2
+        return 0
+    fi
     export NAME="$1" FROM="$2" TO="$3"
+    # shellcheck disable=SC2016
     rewrite '
         { line[NR] = $0 }
         END {
@@ -34,22 +39,35 @@ dependency() {
             last = stop - 1
             while (last > start && line[last] == "") last--
             for (i = start + 1; i <= last; i++) {
-                if (line[i] == "### Dependencies") deps = i
+                if (line[i] == "### Changed") deps = i
                 else if (deps && !after && line[i] ~ /^### /) after = i
+                else if (!deps && !before && line[i] ~ /^### (Deprecated|Fixed|Added)$/) before = i
             }
             name = ENVIRON["NAME"]
             entry = "- " name " " ENVIRON["FROM"] " -> " ENVIRON["TO"]
-            if (!deps) {
+            if (!deps && before) {
+                for (i = 1; i <= NR; i++) {
+                    if (i == before) print "### Changed\n\n" entry "\n"
+                    print line[i]
+                }
+                exit
+            } else if (!deps) {
                 at = last
-                entry = "\n### Dependencies\n\n" entry
+                entry = "\n### Changed\n\n" entry
             } else {
                 at = deps
                 for (i = deps + 1; i < (after ? after : last + 1); i++) {
                     split(line[i], part, " ")
-                    if (part[1] == "-" && part[2] == name && part[4] == "->") {
+                    if (part[1] == "-" && part[2] == name && part[4] == "->" && part[5] == ENVIRON["FROM"]) {
+                        at = 0
+                        if (part[3] == ENVIRON["TO"]) {
+                            for (j = deps + 1; j < (after ? after : last + 1); j++) if (j != i && line[j] ~ /^- /) kept++
+                            if (kept) drop[i] = 1
+                            else for (j = (after || line[deps - 1] != "" ? deps : deps - 1); j <= (after ? after - 1 : last); j++) drop[j] = 1
+                            break
+                        }
                         pulls = match(line[i], / \(#[0-9, #]+\)$/) ? substr(line[i], RSTART) : ""
                         line[i] = "- " name " " part[3] " -> " ENVIRON["TO"] pulls
-                        at = 0
                         break
                     }
                     if (line[i] ~ /^- /) at = i
@@ -57,7 +75,7 @@ dependency() {
                 if (at == deps) entry = "\n" entry
             }
             for (i = 1; i <= NR; i++) {
-                print line[i]
+                if (!drop[i]) print line[i]
                 if (i == at) print entry
             }
         }' || die "$FILE has no Unreleased section"
@@ -65,12 +83,12 @@ dependency() {
 
 merged() {
     dir=$(dirname "$FILE")
-    git -C "$dir" rev-parse --git-dir > /dev/null 2>&1 || return 0
+    git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
     [ "$(git -C "$dir" rev-parse --is-shallow-repository)" = false ] || die "the pull request numbers need the full history, this clone is shallow"
     range=HEAD
     last=$(sed -n 's|^\[Unreleased\]: .*/compare/\(.*\)\.\.\.HEAD$|\1|p' "$FILE")
     if [ -n "$last" ]; then
-        git -C "$dir" rev-parse -q --verify "refs/tags/$last" > /dev/null || die "the tag $last of the last release is missing"
+        git -C "$dir" rev-parse -q --verify "refs/tags/$last" >/dev/null || die "the tag $last of the last release is missing"
         range="$last..HEAD"
     fi
     git -C "$dir" log --format='commit %s' -U0 "$range" -- "$(basename "$FILE")" | awk '
@@ -81,10 +99,19 @@ merged() {
 release() {
     version=$1
     day=${2:-$(date -u +%F)}
-    echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "$version is not a version such as 1.2.3"
+    case $version in
+    *-*)
+        echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
+        if grep -qF "## [${version%%-*}]" "$FILE"; then die "${version%%-*} is in $FILE already"; fi
+        notes "$version" >/dev/null
+        return 0
+        ;;
+    esac
+    echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
     if grep -qF "## [$version]" "$FILE"; then die "$version is in $FILE already"; fi
     MERGED=$(merged)
     export VERSION="$version" DAY="$day" MERGED
+    # shellcheck disable=SC2016
     rewrite '
         function numbered(text,    part, all, found, count, i, j, swap, list) {
             split(text, part, " ")
@@ -105,6 +132,19 @@ release() {
             }
             return text (list ? " (" list ")" : "")
         }
+        function linked(text, at, size,    group, paren, tail, count, part, i, list) {
+            group = substr(text, at, size)
+            paren = index(group, ")")
+            tail = substr(group, paren + 1)
+            group = substr(group, 3, paren - 3)
+            gsub(/\[|\]|#/, "", group)
+            count = split(group, part, ", ")
+            for (i = 1; i <= count; i++) {
+                list = list (i > 1 ? ", " : "") "[#" part[i] "]"
+                issue[part[i]] = 1
+            }
+            return substr(text, 1, at - 1) " (" list ")" tail
+        }
         { line[NR] = $0 }
         END {
             for (i = 1; i <= NR; i++) {
@@ -121,12 +161,22 @@ release() {
                 if (split(row[i], pair, " ") == 2) merged[pair[1]] = merged[pair[1]] " " pair[2]
             }
             for (i = start + 1; i < stop; i++) {
-                if (line[i] ~ /^### /) deps = (line[i] == "### Dependencies")
+                if (line[i] ~ /^### /) deps = (line[i] == "### Changed")
                 else if (deps && line[i] ~ /^- [^ ]+ [^ ]+ -> /) line[i] = numbered(line[i])
+            }
+            if (link) {
+                site = substr(line[link], length("[Unreleased]: ") + 1)
+                sub(/\/(compare|commits)\/.*$/, "", site)
+                for (i = 1; i <= NR; i++) {
+                    if (line[i] ~ /^\[#[0-9]+\]: /) drop[i] = 1
+                    else if (line[i] ~ /^- / && match(line[i], / \(\[?#[0-9]+\]?(, \[?#[0-9]+\]?)*\)\.?$/)) line[i] = linked(line[i], RSTART, RLENGTH)
+                }
             }
             version = ENVIRON["VERSION"]
             for (i = 1; i <= NR; i++) {
-                if (i == start) {
+                if (drop[i]) {
+                    continue
+                } else if (i == start) {
                     print "## [Unreleased]\n\n## [" version "] - " ENVIRON["DAY"]
                 } else if (i == link) {
                     url = substr(line[i], length("[Unreleased]: ") + 1)
@@ -147,9 +197,16 @@ release() {
                     print line[i]
                 }
             }
+            for (number in issue) sorted[++count] = number + 0
+            for (i = 1; i <= count; i++) {
+                for (j = i + 1; j <= count; j++) {
+                    if (sorted[j] > sorted[i]) { swap = sorted[i]; sorted[i] = sorted[j]; sorted[j] = swap }
+                }
+                print "[#" sorted[i] "]: " site "/issues/" sorted[i]
+            }
         }' || case $? in
-        3) die "nothing is listed under Unreleased in $FILE" ;;
-        *) die "$FILE has no Unreleased section" ;;
+    3) die "nothing is listed under Unreleased in $FILE" ;;
+    *) die "$FILE has no Unreleased section" ;;
     esac
 }
 
@@ -158,64 +215,125 @@ notes() {
     awk '
         BEGIN {
             version = ENVIRON["VERSION"]
-            emoji["Breaking changes"] = "🚨"
             emoji["Added"] = "✨"
             emoji["Changed"] = "🔄"
             emoji["Deprecated"] = "⚠️"
             emoji["Removed"] = "🗑️"
             emoji["Fixed"] = "🐛"
             emoji["Security"] = "🔒"
-            emoji["Dependencies"] = "📦"
         }
         index($0, "[" version "]: ") == 1 { url = substr($0, length(version) + 5) }
-        inside && /^(## \[|\[[^]]+\]: )/ { inside = 0 }
-        inside { body[++count] = $0 }
-        index($0, "## [" version "]") == 1 { inside = found = 1 }
+        index($0, "[Unreleased]: ") == 1 { head = substr($0, length("[Unreleased]: ") + 1) }
+        /^(## \[|\[[^]]+\]: )/ { inside = "" }
+        inside == "version" { body[++count] = $0 }
+        inside == "unreleased" { next_body[++next_count] = $0 }
+        index($0, "## [" version "]") == 1 { inside = "version"; found = 1 }
+        index($0, "## [Unreleased]") == 1 { inside = "unreleased" }
         END {
-            if (!found) exit 2
+            if (!found) {
+                if (version !~ /^[0-9]+\.[0-9]+\.[0-9]+-/) exit 2
+                for (i = 1; i <= next_count; i++) body[i] = next_body[i]
+                count = next_count
+                url = head
+                sub(/\.\.\.HEAD$/, "...v" version, url)
+            }
             while (count && body[count] == "") count--
             first = 1
             while (first <= count && body[first] == "") first++
-            if (first > count) exit 3
+            if (first > count) exit (found ? 3 : 4)
             for (i = first; i <= count; i++) {
                 text = body[i]
                 if (text ~ /^### /) {
                     name = substr(text, 5)
-                    deps = (name == "Dependencies")
                     text = "## " (name in emoji ? emoji[name] " " : "") name
-                } else if (deps) {
-                    gsub(/ -> /, " → ", text)
                 }
+                gsub(/ -> /, " → ", text)
+                while (match(text, /\[#[0-9]+\]/)) text = substr(text, 1, RSTART - 1) substr(text, RSTART + 1, RLENGTH - 2) substr(text, RSTART + RLENGTH)
                 print text
             }
             at = index(url, "/compare/")
             if (at) print "\n**Full changelog:** [" substr(url, at + length("/compare/")) "](" url ")"
         }' "$FILE" || case $? in
-        3) die "nothing is listed under $1 in $FILE" ;;
-        *) die "$FILE has no section for $1" ;;
+    3) die "nothing is listed under $1 in $FILE" ;;
+    4) die "nothing is listed under Unreleased in $FILE" ;;
+    *) die "$FILE has no section for $1" ;;
     esac
 }
 
+check() {
+    # shellcheck disable=SC2016
+    LC_ALL=C awk '
+        function fail(at, text) { print "changelog: line " at " of " FILENAME ": " text > "/dev/stderr"; failed = 1 }
+        function finish() { if (type != "" && !entries) fail(heading, "\"" type "\" has no entries") }
+        function settle() { if (release != "" && !listed) fail(at[release], "release " release " has no entries"); release = "" }
+        BEGIN {
+            split("Security Removed Changed Deprecated Fixed Added", order, " ")
+            for (i = 1; i <= 6; i++) rank[order[i]] = i
+        }
+        /^## \[|^\[[^]]+\]: / { settle() }
+        /^## \[/ && $0 != "## [Unreleased]" {
+            release = substr($0, 5); sub(/\].*/, "", release); at[release] = NR; listed = 0; releases[++count] = release
+            if ($0 !~ /^## \[[^]]+\] - [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) fail(NR, "a release heading looks like \"## [1.2.3] - 2026-01-31\"")
+        }
+        release != "" && /^- / { listed++ }
+        /^\[[^]]+\]: / { name = substr($0, 2); sub(/\]: .*/, "", name); link[name] = NR }
+        /^## \[Unreleased\]$/ { unreleased = found = 1; next }
+        /^## \[|^\[[^]]+\]: / { if (unreleased) finish(); unreleased = 0 }
+        !unreleased || /^$/ { next }
+        /^### / {
+            finish()
+            type = substr($0, 5); heading = NR; entries = 0
+            if (!(type in rank)) fail(NR, "\"" type "\" is not a section, the sections are Security, Removed, Changed, Deprecated, Fixed and Added")
+            else if (rank[type] <= last) fail(NR, "\"" type "\" is out of order, the order is Security, Removed, Changed, Deprecated, Fixed, Added")
+            else last = rank[type]
+            next
+        }
+        type == "" {
+            if (/^- /) fail(NR, "an entry goes under a section such as Added or Fixed")
+            next
+        }
+        !/^- [^ ]/ { fail(NR, "an entry is one line that starts with \"- \""); next }
+        {
+            entries++
+            if (index($0, "**Breaking:**") && index($0, "- **Breaking:** ") != 1) fail(NR, "**Breaking:** starts the entry")
+            else if (index($0, "**Breaking:**") && type != "Changed" && type != "Removed") fail(NR, "a breaking change goes under Changed or Removed")
+            if ($0 ~ /\360|\342[\230-\237]|\342\206\222/) fail(NR, "no emojis or arrows, versions take ->")
+        }
+        END {
+            if (unreleased) finish()
+            settle()
+            if (!found) fail(NR, "there is no Unreleased section")
+            else if (!("Unreleased" in link)) fail(NR, "there is no [Unreleased] link at the bottom")
+            for (i = 1; i <= count; i++) if (!(releases[i] in link)) fail(at[releases[i]], "release " releases[i] " has no link at the bottom")
+            for (name in link) if (name ~ /^[0-9]/ && !(name in at)) fail(link[name], "the link for " name " has no release section")
+            exit failed
+        }' "$FILE"
+}
+
 case "${1:-}" in
-    dependency)
-        if [ -n "${RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE:-}" ]; then
-            while IFS='	' read -r name from to || [ -n "$name" ]; do
-                if [ -n "$from" ] && [ -n "$to" ]; then dependency "$name" "$from" "$to"; fi
-            done < "$RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE"
-        else
-            [ $# -eq 4 ] || die "usage: changelog.sh dependency NAME FROM TO"
-            dependency "$2" "$3" "$4"
-        fi
-        ;;
-    release)
-        [ $# -ge 2 ] || die "usage: changelog.sh release VERSION [DATE]"
-        release "$2" "${3:-}"
-        ;;
-    notes)
-        [ $# -eq 2 ] || die "usage: changelog.sh notes VERSION"
-        notes "$2"
-        ;;
-    *)
-        die "usage: changelog.sh dependency NAME FROM TO | release VERSION [DATE] | notes VERSION"
-        ;;
+check)
+    [ $# -eq 1 ] || die "usage: changelog.sh check"
+    check
+    ;;
+dependency)
+    if [ -n "${RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE:-}" ]; then
+        while IFS='	' read -r name from to || [ -n "$name" ]; do
+            if [ -n "$from" ] && [ -n "$to" ]; then dependency "$name" "$from" "$to"; fi
+        done <"$RENOVATE_POST_UPGRADE_COMMAND_DATA_FILE"
+    else
+        [ $# -eq 4 ] || die "usage: changelog.sh dependency NAME FROM TO"
+        dependency "$2" "$3" "$4"
+    fi
+    ;;
+release)
+    [ $# -ge 2 ] || die "usage: changelog.sh release VERSION [DATE]"
+    release "$2" "${3:-}"
+    ;;
+notes)
+    [ $# -eq 2 ] || die "usage: changelog.sh notes VERSION"
+    notes "$2"
+    ;;
+*)
+    die "usage: changelog.sh check | dependency NAME FROM TO | release VERSION [DATE] | notes VERSION"
+    ;;
 esac

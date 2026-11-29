@@ -2,9 +2,9 @@
 # Records demo/web/data.json from the sample library and checks the demo against the server it came from.
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 # Taken from the test run, so the versions stay in one place.
-NODE_IMAGE="${NODE_IMAGE:-$(sed -n 's/^NODE_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/test/run.sh")}"
+NODE_IMAGE="${NODE_IMAGE:-$(sed -n 's/^NODE_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/tests/run.sh")}"
 trap 'docker rm -f "${CONTAINER:-}" >/dev/null 2>&1 || true' EXIT
 . "$ROOT/demo/serve.sh"
 

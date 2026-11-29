@@ -9,7 +9,7 @@ JSDOM_VERSION="${JSDOM_VERSION:-31.0.1}"
 PORT="${PORT:-8097}"
 CONTAINER="${CONTAINER:-jellyfin-inventory-test-$PORT}"
 WORK="${INVENTORY_TEST_DIR:-$HOME/.cache/jellyfin-inventory-test-$PORT}"
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 export ROOT WORK
 BUILD=1
 KEEP=0
@@ -19,9 +19,12 @@ FAIL=0
 
 for arg in "$@"; do
     case "$arg" in
-        --no-build) BUILD=0 ;;
-        --keep) KEEP=1 ;;
-        *) echo "usage: $0 [--no-build] [--keep]" >&2; exit 2 ;;
+    --no-build) BUILD=0 ;;
+    --keep) KEEP=1 ;;
+    *)
+        echo "usage: $0 [--no-build] [--keep]" >&2
+        exit 2
+        ;;
     esac
 done
 
@@ -31,7 +34,10 @@ cleanup() {
         echo "the run stopped before its summary (exit $status)" >&2
         docker logs "$CONTAINER" 2>&1 | tail -20 >&2
     fi
-    [ "$KEEP" = 1 ] && { echo "Instance left at http://localhost:$PORT (admin / inventorytest)"; return; }
+    [ "$KEEP" = 1 ] && {
+        echo "Instance left at http://localhost:$PORT (admin / inventorytest)"
+        return
+    }
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 }
 
@@ -71,7 +77,7 @@ field() {
 
 echo "== $IMAGE =="
 echo "== strings =="
-python3 "$ROOT/test/check-strings.py" "$ROOT/Jellyfin.Plugin.Inventory/Strings"
+python3 "$ROOT/tests/check-strings.py" "$ROOT/Jellyfin.Plugin.Inventory/Strings"
 
 mkdir -p "$WORK"
 python3 -c "
@@ -118,7 +124,7 @@ root = pathlib.Path(os.environ['ROOT'])
 seen = {
     'build.yaml': (r'^targetAbi: \"(\d+\.\d+)', 'build.yaml'),
     'csproj': (r'\"Jellyfin\.\w+\" Version=\"(\d+\.\d+)', 'Jellyfin.Plugin.Inventory/Jellyfin.Plugin.Inventory.csproj'),
-    'run.sh': (r'jellyfin/jellyfin:(\d+\.\d+)', 'test/run.sh'),
+    'run.sh': (r'jellyfin/jellyfin:(\d+\.\d+)', 'tests/run.sh'),
     'README.md': (r'Jellyfin[ -](\d+\.\d+)', 'README.md'),
     'CONTRIBUTING.md': (r'Jellyfin (\d+\.\d+)', 'CONTRIBUTING.md'),
 }
@@ -162,9 +168,9 @@ released() {
         --timestamp 2099-01-01T00:00:00Z "$@"
 }
 check "a release is written into the manifest ahead of the ones already listed, once however often it is added" \
-    "$(released --checksum 0123456789abcdef0123456789abcdef --changelog='- an older note' >/dev/null \
-      && released --checksum 0123456789abcdef0123456789abcdef --changelog='- a note that opens with a dash' >/dev/null \
-      && python3 -c "
+    "$(released --checksum 0123456789abcdef0123456789abcdef --changelog='- an older note' >/dev/null &&
+        released --checksum 0123456789abcdef0123456789abcdef --changelog='- a note that opens with a dash' >/dev/null &&
+        python3 -c "
 import json, os
 kept = json.load(open(os.environ['ROOT'] + '/manifest.json'))[0]['versions']
 now = json.load(open(os.environ['WORK'] + '/manifest.json'))[0]['versions']
@@ -173,8 +179,8 @@ print('ok' if now[0] == {'version': '99.9.9.0', 'changelog': '- a note that open
                          'checksum': '0123456789abcdef0123456789abcdef', 'timestamp': '2099-01-01T00:00:00Z'}
       and now[1:] == kept else now)")" "ok"
 check "and notes with windows line ends are written with plain ones" \
-    "$(released --checksum 0123456789abcdef0123456789abcdef --changelog="$(printf '%s\r\n%s' '- one' '- two')" >/dev/null \
-      && python3 -c "
+    "$(released --checksum 0123456789abcdef0123456789abcdef --changelog="$(printf '%s\r\n%s' '- one' '- two')" >/dev/null &&
+        python3 -c "
 import json, os
 print(repr(json.load(open(os.environ['WORK'] + '/manifest.json'))[0]['versions'][0]['changelog']))")" "'- one\\n- two'"
 check "while one whose checksum did not survive the release job is refused" \
@@ -191,11 +197,15 @@ if [ "$BUILD" = 1 ]; then
 fi
 
 DLL="$ROOT/Jellyfin.Plugin.Inventory/bin/Release/net10.0/Jellyfin.Plugin.Inventory.dll"
-[ -f "$DLL" ] || { echo "no plugin build at $DLL" >&2; exit 1; }
+[ -f "$DLL" ] || {
+    echo "no plugin build at $DLL" >&2
+    exit 1
+}
 
 echo "== fixtures =="
 # The Jellyfin image carries the ffmpeg that produced these, so no second toolchain is needed.
-RECIPE=$(cat <<'FIXTURES'
+RECIPE=$(
+    cat <<'FIXTURES'
         set -e
         FF=/usr/lib/jellyfin-ffmpeg/ffmpeg
         mkdir -p "/media/movies/Blue Harbour (2021)" "/media/movies/Night Signal (2023)" \
@@ -389,23 +399,23 @@ BOOK_AUTHOR="A. Tester"
 # A second library of the same kind, so a row has to name the one it is really in.
 SHELF_TITLE="The Second Shelf"
 # Stamped with what produced them, so editing any of it rebuilds instead of silently reusing.
-STAMP=$(printf '%s\n%s\n%s\n%s\n%s' "$RECIPE" "$BOOK_TITLE" "$BOOK_AUTHOR" "$SHELF_TITLE" "$IMAGE" \
-    | cat - "$ROOT/test/make-book.py" "$ROOT/test/make-dovi.py" | md5sum | cut -d' ' -f1)
+STAMP=$(printf '%s\n%s\n%s\n%s\n%s' "$RECIPE" "$BOOK_TITLE" "$BOOK_AUTHOR" "$SHELF_TITLE" "$IMAGE" |
+    cat - "$ROOT/tests/make-book.py" "$ROOT/tests/make-dovi.py" | md5sum | cut -d' ' -f1)
 
 if [ "$(cat "$WORK/media/.complete" 2>/dev/null || true)" != "$STAMP" ]; then
     rm -rf "${WORK:?}/media"
     mkdir -p "$WORK/media/books" "$WORK/media/shelf"
-    python3 "$ROOT/test/make-book.py" "$WORK/media/books/$BOOK_TITLE.epub" \
+    python3 "$ROOT/tests/make-book.py" "$WORK/media/books/$BOOK_TITLE.epub" \
         "$BOOK_TITLE" "$BOOK_AUTHOR"
-    python3 "$ROOT/test/make-book.py" "$WORK/media/shelf/$SHELF_TITLE.epub" \
+    python3 "$ROOT/tests/make-book.py" "$WORK/media/shelf/$SHELF_TITLE.epub" \
         "$SHELF_TITLE" "$BOOK_AUTHOR"
     docker run --rm --init --security-opt label=disable --user "$(id -u):$(id -g)" \
         -v "$WORK/media:/media" --entrypoint /bin/sh "$IMAGE" -c "$RECIPE"
-    python3 "$ROOT/test/make-dovi.py" "$WORK/media/spare/Field Order S01E03.mp4"
-    python3 "$ROOT/test/make-dovi.py" "$WORK/media/spare/Field Order S01E04.mp4" 8 4
-    python3 "$ROOT/test/make-dovi.py" "$WORK/media/spare/Field Order S01E05.mp4" 5 0
+    python3 "$ROOT/tests/make-dovi.py" "$WORK/media/spare/Field Order S01E03.mp4"
+    python3 "$ROOT/tests/make-dovi.py" "$WORK/media/spare/Field Order S01E04.mp4" 8 4
+    python3 "$ROOT/tests/make-dovi.py" "$WORK/media/spare/Field Order S01E05.mp4" 5 0
     # Written last, so an interrupted run does not leave half a set that looks complete.
-    printf '%s' "$STAMP" > "$WORK/media/.complete"
+    printf '%s' "$STAMP" >"$WORK/media/.complete"
 fi
 
 # Left behind by the growing-library check, and it would throw off this run's counts.
@@ -438,14 +448,23 @@ printf 'waiting for startup'
 i=0
 until curl -sf --max-time 10 "$BASE/Startup/Configuration" -H "$CLIENT" >/dev/null 2>&1; do
     i=$((i + 1))
-    [ "$i" -gt 90 ] && { echo; echo "server did not come up" >&2; docker logs "$CONTAINER" 2>&1 | tail -20; exit 1; }
+    [ "$i" -gt 90 ] && {
+        echo
+        echo "server did not come up" >&2
+        docker logs "$CONTAINER" 2>&1 | tail -20
+        exit 1
+    }
     printf '.'
     sleep 2
 done
 echo
 
-docker logs "$CONTAINER" 2>&1 | grep -q "Loaded plugin: Inventory 9.9.9.0" \
-    || { echo "plugin was not loaded under its own version" >&2; docker logs "$CONTAINER" 2>&1 | grep -i inventory; exit 1; }
+docker logs "$CONTAINER" 2>&1 | grep -q "Loaded plugin: Inventory 9.9.9.0" ||
+    {
+        echo "plugin was not loaded under its own version" >&2
+        docker logs "$CONTAINER" 2>&1 | grep -i inventory
+        exit 1
+    }
 
 echo "== setup =="
 curl -sf -X POST "$BASE/Startup/Configuration" -H "$JSON" -H "$CLIENT" \
@@ -461,7 +480,10 @@ AUTH=$(curl -sf -X POST "$BASE/Users/AuthenticateByName" -H "$JSON" -H "$CLIENT"
 TOKEN=$(printf '%s\n' "$AUTH" | field "json.load(sys.stdin)['AccessToken']")
 USER_ID=$(printf '%s\n' "$AUTH" | field "json.load(sys.stdin)['User']['Id']")
 case "$TOKEN" in
-    ""|"<unparseable>") echo "could not sign in: $AUTH" >&2; exit 1 ;;
+"" | "<unparseable>")
+    echo "could not sign in: $AUTH" >&2
+    exit 1
+    ;;
 esac
 
 # The fixture names match real films and series, so a metadata lookup renames them mid-run.
@@ -477,8 +499,8 @@ print(json.dumps({'LibraryOptions': {'TypeOptions': [
 # looks its items up online. So libraries are added while none runs, and scanned afterwards.
 settled() {
     i=0
-    until api 'ScheduledTasks' | field "[t['State'] for t in json.load(sys.stdin) if t['Key'] == 'RefreshLibrary'][0]" | grep -qx Idle \
-        || [ "$i" -gt 60 ]; do
+    until api 'ScheduledTasks' | field "[t['State'] for t in json.load(sys.stdin) if t['Key'] == 'RefreshLibrary'][0]" | grep -qx Idle ||
+        [ "$i" -gt 60 ]; do
         i=$((i + 1))
         sleep 1
     done
@@ -509,7 +531,12 @@ until [ "$(api 'Inventory/Schema' | field "
                           {'Movie': 7, 'Series': 3, 'MusicAlbum': 3, 'Book': 2, 'AudioBook': 5, 'Photo': 3}.items()) else have)(
     {t['MediaType']: t['Count'] for t in json.load(sys.stdin)['MediaTypes']})")" = "ok" ]; do
     i=$((i + 1))
-    [ "$i" -gt 60 ] && { echo; echo "library did not settle" >&2; api 'Inventory/Schema'; exit 1; }
+    [ "$i" -gt 60 ] && {
+        echo
+        echo "library did not settle" >&2
+        api 'Inventory/Schema'
+        exit 1
+    }
     [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
     printf '.'
@@ -521,16 +548,21 @@ echo
 # codec checks for the wrong reason.
 printf 'waiting for the media analysis'
 i=0
-until [ "$(api 'Inventory/Items?mediaType=MusicAlbum' | field "','.join(sorted({r['Values'].get('audioCodec') or '' for r in json.load(sys.stdin)['Rows']}))")" = "flac" ] \
-   && [ "$(api 'Inventory/Items?mediaType=Movie' \
-        | field "all(r['Values'].get('videoCodec') for r in json.load(sys.stdin)['Rows'])")" = "True" ] \
-   && [ "$(api 'Inventory/Items?mediaType=AudioBook&level=AudioBook&columnLevel=MusicAlbum' \
-        | field "(lambda rows: len(rows) == 9 and all(r['Values'].get('audioCodec') for r in rows))(json.load(sys.stdin)['Rows'])")" = "True" ] \
-   && [ "$(api 'Inventory/Items?mediaType=Series&level=Episode' \
-        | field "all(r['Values'].get('videoCodec') for r in json.load(sys.stdin)['Rows']
+until [ "$(api 'Inventory/Items?mediaType=MusicAlbum' | field "','.join(sorted({r['Values'].get('audioCodec') or '' for r in json.load(sys.stdin)['Rows']}))")" = "flac" ] &&
+    [ "$(api 'Inventory/Items?mediaType=Movie' |
+        field "all(r['Values'].get('videoCodec') for r in json.load(sys.stdin)['Rows'])")" = "True" ] &&
+    [ "$(api 'Inventory/Items?mediaType=AudioBook&level=AudioBook&columnLevel=MusicAlbum' |
+        field "(lambda rows: len(rows) == 9 and all(r['Values'].get('audioCodec') for r in rows))(json.load(sys.stdin)['Rows'])")" = "True" ] &&
+    [ "$(api 'Inventory/Items?mediaType=Series&level=Episode' |
+        field "all(r['Values'].get('videoCodec') for r in json.load(sys.stdin)['Rows']
                      if r['Values']['name'] != 'Patchy S01E06')")" = "True" ]; do
     i=$((i + 1))
-    [ "$i" -gt 60 ] && { echo; echo "media was never analyzed" >&2; api 'Inventory/Items?mediaType=MusicAlbum'; exit 1; }
+    [ "$i" -gt 60 ] && {
+        echo
+        echo "media was never analyzed" >&2
+        api 'Inventory/Items?mediaType=MusicAlbum'
+        exit 1
+    }
     [ $((i % 5)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
     printf '.'
@@ -557,16 +589,16 @@ check "a book has no level below it" \
 check "series offers its three levels" \
     "$(printf '%s\n' "$SCHEMA" | field "','.join(l['Level'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Series' for l in t['Levels'])")" "Series,Season,Episode"
 check "a tab of films kept in several versions has a level for them, named in the caller's language" \
-    "$(printf '%s\n' "$SCHEMA" | field "','.join(l['Level'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie' for l in t['Levels'])")/$(api 'Inventory/Schema?culture=de' \
-        | field "[l['Label'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie' for l in t['Levels']][-1]")" "Movie,Version/Versionen"
+    "$(printf '%s\n' "$SCHEMA" | field "','.join(l['Level'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie' for l in t['Levels'])")/$(api 'Inventory/Schema?culture=de' |
+        field "[l['Label'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie' for l in t['Levels']][-1]")" "Movie,Version/Versionen"
 check "columns are offered" \
     "$(printf '%s\n' "$SCHEMA" | field "len(json.load(sys.stdin)['Columns']) > 30")" "True"
 check "an extra sitting beside a film is not an item of its own" \
     "$(api 'Inventory/Items?mediaType=Movie&search=Making' | field "json.load(sys.stdin)['TotalCount']")" "0"
-FEATURE=$(wc -c < "$WORK/media/movies/Blue Harbour (2021)/Blue Harbour (2021).mkv")
+FEATURE=$(wc -c <"$WORK/media/movies/Blue Harbour (2021)/Blue Harbour (2021).mkv")
 check "and its bytes are not added to the film it sits with" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Blue%20Harbour' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$FEATURE"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Blue%20Harbour' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$FEATURE"
 check "a movie table starts with the columns it was given" \
     "$(api 'Inventory/Items?mediaType=Movie&limit=1' | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" \
     "name,year,size,duration,sizePerHour,totalBitrate,videoCodec,resolution,videoRange,audioCodec,audioLayout"
@@ -596,49 +628,52 @@ filtered() { python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.
 # The second and third arguments name another user, for the counts that span all of them.
 play() {
     curl -sf -X POST "$BASE/UserPlayedItems/$1" \
-        -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d '{}' >/dev/null 2>&1 \
-      || curl -sf -X POST "$BASE/Users/${3:-$USER_ID}/PlayedItems/$1" \
-        -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d '{}' >/dev/null 2>&1 \
-      || { echo "neither played endpoint answered; jellyfin may have renamed it" >&2; exit 1; }
+        -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d '{}' >/dev/null 2>&1 ||
+        curl -sf -X POST "$BASE/Users/${3:-$USER_ID}/PlayedItems/$1" \
+            -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d '{}' >/dev/null 2>&1 ||
+        {
+            echo "neither played endpoint answered; jellyfin may have renamed it" >&2
+            exit 1
+        }
 }
 
 MOVIES=$(api 'Inventory/Items?mediaType=Movie&sortBy=size&descending=true')
 check "sorted by size" \
     "$(printf '%s\n' "$MOVIES" | field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" "Blue Harbour (2021)"
 check "empty cells stay at the end ascending" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=audioCodec' \
-        | field "(lambda rows: all('audioCodec' in r['Values'] for r in rows) and rows[-1]['Values']['audioCodec'] is None)(json.load(sys.stdin)['Rows'])")" "True"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=audioCodec' |
+        field "(lambda rows: all('audioCodec' in r['Values'] for r in rows) and rows[-1]['Values']['audioCodec'] is None)(json.load(sys.stdin)['Rows'])")" "True"
 check "and at the end descending too, rather than being turned around with the values" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=audioCodec&descending=true' \
-        | field "(lambda rows: all('audioCodec' in r['Values'] for r in rows) and rows[-1]['Values']['audioCodec'] is None)(json.load(sys.stdin)['Rows'])")" "True"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=audioCodec&descending=true' |
+        field "(lambda rows: all('audioCodec' in r['Values'] for r in rows) and rows[-1]['Values']['audioCodec'] is None)(json.load(sys.stdin)['Rows'])")" "True"
 check "hdr10 is read from the stream" \
     "$(printf '%s\n' "$MOVIES" | field "[r['Values']['videoRange'] for r in json.load(sys.stdin)['Rows'] if r['Values']['videoCodec']=='hevc'][0]")" "HDR10"
 check "size per hour follows size and runtime" \
     "$(printf '%s\n' "$MOVIES" | field "(lambda v: round(v['sizePerHour']) == round(v['size'] / v['duration'] * 3600))(json.load(sys.stdin)['Rows'][0]['Values'])")" "True"
 PARTS=$(cat "$WORK/media/movies/Two Part Feature (2019)"/*.mkv | wc -c)
 check "a film split across two files reports the bytes of both" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Part' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$PARTS"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Part' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$PARTS"
 check "and the runtime of both" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Part' \
-        | field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "10"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Part' |
+        field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "10"
 VERSIONS=$(cat "$WORK/media/movies/Double Cut (2022)"/*.mkv | wc -c)
 check "a film kept in a second cut that is split in two reports every file of both" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$VERSIONS"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$VERSIONS"
 check "and the runtime of one cut, since both are the same film" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' \
-        | field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "5"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' |
+        field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "5"
 CUTS=$(cat "$WORK/media/movies/Two Cuts (2019)"/*.mkv | wc -c)
 check "and so does one whose own cut is the split one" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Cuts' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$CUTS"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Cuts' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['size']")" "$CUTS"
 check "and runs as long as the cut it was measured from" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Cuts' \
-        | field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "10"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Two%20Cuts' |
+        field "round(json.load(sys.stdin)['Rows'][0]['Values']['duration'])")" "10"
 check "a film in several cuts takes its rate from the cuts rather than from bytes and a runtime that measure different files, and reads as mixed where they differ" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' \
-        | field "(lambda v: '%s/%s/%s' % (v['sizePerHour'], v['totalBitrate'], v['videoCodec']))(json.load(sys.stdin)['Rows'][0]['Values'])")" "Mixed/Mixed/h264"
+    "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' |
+        field "(lambda v: '%s/%s/%s' % (v['sizePerHour'], v['totalBitrate'], v['videoCodec']))(json.load(sys.stdin)['Rows'][0]['Values'])")" "Mixed/Mixed/h264"
 curl -sf -X POST "$BASE/Inventory/Columns?level=Video" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d '["name","children","size","duration","sizePerHour","totalBitrate","resolution","quality","videoCodec","library","path"]' >/dev/null || refused "Inventory/Columns?level=Video"
 DOUBLE=$(api 'Inventory/Items?mediaType=Movie' | identify 'Double Cut (2022)')
@@ -649,19 +684,19 @@ check "a film kept in two cuts opens to them, counts them, holds the resolution 
     "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video' | field "(lambda r: '%s/%s/%s/%s' % (r['Expandable'], r['Values']['children'], r['Values']['resolution'], r['Values']['quality']))([r for r in json.load(sys.stdin)['Rows'] if r['Values']['name']=='Double Cut (2022)'][0])")" \
     "True/2/Mixed/360p+"
 check "each cut is named after the film and what its file adds, the one it plays by default first" \
-    "$(printf '%s\n' "$CUTS_OF" | field "'|'.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")/$(api "Inventory/Items?mediaType=Movie&level=Version&parentIds=$(api 'Inventory/Items?mediaType=Movie' | identify 'Two Cuts (2019)')&columnLevel=Video" \
-        | field "'|'.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")" \
+    "$(printf '%s\n' "$CUTS_OF" | field "'|'.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")/$(api "Inventory/Items?mediaType=Movie&level=Version&parentIds=$(api 'Inventory/Items?mediaType=Movie' | identify 'Two Cuts (2019)')&columnLevel=Video" |
+        field "'|'.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")" \
     "Double Cut (2022)|Double Cut (2022) - 720p/Two Cuts (2019)|Two Cuts (2019) - Directors Cut"
 check "and weighs its own files, a split one both of its parts, at a rate of its own" \
     "$(printf '%s\n' "$CUTS_OF" | field "'/'.join('%s:%s' % (r['Values']['size'], round(r['Values']['sizePerHour']) == round(r['Values']['size'] / r['Values']['duration'] * 3600)) for r in json.load(sys.stdin)['Rows'])")" \
-    "$(wc -c < "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" | tr -d ' '):True/$(cat "$WORK/media/movies/Double Cut (2022)"/*720p*.mkv | wc -c | tr -d ' '):True"
+    "$(wc -c <"$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" | tr -d ' '):True/$(cat "$WORK/media/movies/Double Cut (2022)"/*720p*.mkv | wc -c | tr -d ' '):True"
 check "the level of versions lists every file once, a film kept in one as itself, and weighs what the films do" \
     "$(api 'Inventory/Items?mediaType=Movie&level=Version' | field "(lambda d: '%s/%s' % (d['TotalCount'], d['TotalSize']))(json.load(sys.stdin))")" \
     "9/$(api 'Inventory/Items?mediaType=Movie' | field "json.load(sys.stdin)['TotalSize']")"
 check "so a filter there finds the cut that a mixed film hides" \
-    "$(api "Inventory/Items?mediaType=Movie&level=Version&filters=$(filtered '[{"column":"quality","op":"eq","value":"720p"}]')" \
-        | field "','.join(sorted(r['Values']['name'] for r in json.load(sys.stdin)['Rows']))")/$(api \
-        "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"720p"}]')" | field "json.load(sys.stdin)['TotalCount']")" \
+    "$(api "Inventory/Items?mediaType=Movie&level=Version&filters=$(filtered '[{"column":"quality","op":"eq","value":"720p"}]')" |
+        field "','.join(sorted(r['Values']['name'] for r in json.load(sys.stdin)['Rows']))")/$(api \
+            "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"720p"}]')" | field "json.load(sys.stdin)['TotalCount']")" \
     "Double Cut (2022) - 720p,Two Cuts (2019) - Directors Cut/0"
 check "a search from the top finds a film and its cuts, and weighs them once" \
     "$(api 'Inventory/Items?mediaType=Movie&search=Double%20Cut' | field "(lambda d: '%s/%s' % (d['TotalCount'], d['TotalSize']))(json.load(sys.stdin))")" "3/$VERSIONS"
@@ -691,8 +726,8 @@ check "a level of another tab is refused" \
 curl -sf -X POST "$BASE/Inventory/Columns?level=Video" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '["size","name"]' >/dev/null || refused "Inventory/Columns?level=Video"
 check "a table asked for no order is sorted by its first column" \
-    "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&sortBy=' \
-        | field "(lambda sizes: sizes == sorted(sizes))([r['Values']['size'] for r in json.load(sys.stdin)['Rows']])")" "True"
+    "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&sortBy=' |
+        field "(lambda sizes: sizes == sorted(sizes))([r['Values']['size'] for r in json.load(sys.stdin)['Rows']])")" "True"
 # A level no fixture fills, so its selection can be set without moving a table checked elsewhere.
 curl -sf -X POST "$BASE/Inventory/Columns?level=Video" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
@@ -706,10 +741,10 @@ check "and the audio bitrate is the one the track was encoded at" \
 check "a film at 24000/1001 runs at that rate, not at the 1000 its time base reads as" \
     "$(printf '%s\n' "$STREAMS" | field "round([r['Values']['frameRate'] for r in json.load(sys.stdin)['Rows'] if r['Values']['name']=='Blue Harbour (2021)'][0], 3)")" "23.976"
 check "paging returns the next rows, not the same ones" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name&limit=1&startIndex=1' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name&limit=2' \
-        | field "json.load(sys.stdin)['Rows'][1]['Values']['name']")"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name&limit=1&startIndex=1' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" \
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name&limit=2' |
+        field "json.load(sys.stdin)['Rows'][1]['Values']['name']")"
 
 curl -sf -X POST "$BASE/Inventory/Columns?level=Series" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
@@ -742,8 +777,8 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=MusicVideo" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d '["name","series","container","videoCodec","videoProfile","resolution","quality","height","videoBitrate","frameRate","bitDepth","videoRange","dolbyVision","pixelFormat","interlaced","audioCodec","audioLayout","audioChannels","audioBitrate","audioSampleRate","spatialAudio","audioTracks","audioLanguages","subtitleTracks","subtitleLanguages"]' \
     >/dev/null || refused "Inventory/Columns?level=MusicVideo"
-api 'Inventory/Items?mediaType=Series&columnLevel=MusicVideo' > "$WORK/folders.json"
-api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' > "$WORK/leaves.json"
+api 'Inventory/Items?mediaType=Series&columnLevel=MusicVideo' >"$WORK/folders.json"
+api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' >"$WORK/leaves.json"
 check "every column of a series is the value all its episodes share, mixed where they differ, empty where none has one, and its quality the lowest of theirs with a plus" \
     "$(python3 -c "
 import json
@@ -781,15 +816,15 @@ check "an episode cannot be expanded" \
     "$(printf '%s\n' "$EPISODES" | field "json.load(sys.stdin)['Rows'][0]['Expandable']")" "False"
 # The three episodes weigh the same, so nothing but the tie break decides their order.
 check "episodes of equal size come back in episode order" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=size" \
-        | field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=size" |
+        field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
 check "and reversing the column does not shuffle them" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=size&descending=true" \
-        | field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=size&descending=true" |
+        field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
 # Sorted by the parent table's first column, a renamed episode would leave its place.
 EPISODE_ID=$(printf '%s\n' "$EPISODES" | field "json.load(sys.stdin)['Rows'][-1]['Id']")
-curl -sf "$BASE/Items/$EPISODE_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/episode.json" \
-    || refused "Items/$EPISODE_ID" GET
+curl -sf "$BASE/Items/$EPISODE_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/episode.json" ||
+    refused "Items/$EPISODE_ID" GET
 RENAMED=$(printf 'Aaa Renamed Episode\314\201')
 python3 -c "
 import json
@@ -799,40 +834,40 @@ json.dump(item, open('$WORK/episode-renamed.json', 'w'))"
 curl -sf -X POST "$BASE/Items/$EPISODE_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d @"$WORK/episode-renamed.json" >/dev/null || refused "Items/$EPISODE_ID"
 i=0
-until [ "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=name" \
-    | field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" = "$RENAMED" ] || [ "$i" -gt 15 ]; do
+until [ "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&sortBy=name" |
+    field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" = "$RENAMED" ] || [ "$i" -gt 15 ]; do
     i=$((i + 1))
     sleep 1
 done
 check "a search finds a name that no path holds, typed with one character for the accent it keeps as two" \
     "$(api 'Inventory/Items?mediaType=Series&search=renamed%20episod%C3%A9' | field "json.load(sys.stdin)['TotalCount']")" "1"
 check "and so does a condition on the name" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&filters=$(filtered '[{"column":"name","op":"contains","value":"episod\u00e9"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "1"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&filters=$(filtered '[{"column":"name","op":"contains","value":"episod\u00e9"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")" "1"
 check "an unsorted expansion keeps episode order whatever the episodes are called" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series" \
-        | field "json.load(sys.stdin)['Rows'][-1]['Values']['name']")" "$RENAMED"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series" |
+        field "json.load(sys.stdin)['Rows'][-1]['Values']['name']")" "$RENAMED"
 check "and asking for a sort still sorts them" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series&sortBy=name" \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" "$RENAMED"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series&sortBy=name" |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['name']")" "$RENAMED"
 curl -sf -X POST "$BASE/Items/$EPISODE_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d @"$WORK/episode.json" >/dev/null || refused "Items/$EPISODE_ID"
 i=0
-until [ "$(printf '%s\n' "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID")" \
-    | field "json.load(sys.stdin)['Rows'][-1]['Values']['name'][-3:]")" = "E03" ] || [ "$i" -gt 15 ]; do
+until [ "$(printf '%s\n' "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID")" |
+    field "json.load(sys.stdin)['Rows'][-1]['Values']['name'][-3:]")" = "E03" ] || [ "$i" -gt 15 ]; do
     i=$((i + 1))
     sleep 1
 done
 check "and the name given back is the one the table shows again" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID" \
-        | field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID" |
+        field "','.join(r['Values']['name'][-3:] for r in json.load(sys.stdin)['Rows'])")" "E01,E02,E03"
 
 check "the season level names the series, which its own name does not" \
-    "$(api 'Inventory/Items?mediaType=Series&level=Season&sortBy=series' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['series']")" "Harbour Lights"
+    "$(api 'Inventory/Items?mediaType=Series&level=Season&sortBy=series' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['series']")" "Harbour Lights"
 check "children keep the columns of the table they are shown in" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series" \
-        | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" \
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID&columnLevel=Series" |
+        field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" \
     "$(api 'Inventory/Items?mediaType=Series&limit=1' | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")"
 
 ALBUM=$(api 'Inventory/Items?mediaType=MusicAlbum')
@@ -880,27 +915,27 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=Book" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d '["name","container","videoCodec","audioTracks"]' >/dev/null || refused "Inventory/Columns?level=Book"
 check "a book carries none of the columns that are read off a stream" \
-    "$(api 'Inventory/Items?mediaType=Book' \
-        | field "(lambda v: v['videoCodec'] is None and v['audioTracks'] is None)(json.load(sys.stdin)['Rows'][0]['Values'])")" "True"
+    "$(api 'Inventory/Items?mediaType=Book' |
+        field "(lambda v: v['videoCodec'] is None and v['audioTracks'] is None)(json.load(sys.stdin)['Rows'][0]['Values'])")" "True"
 
 check "the totals count a match once, not once per level it was found on" \
-    "$(api 'Inventory/Items?mediaType=Series&search=Long%20Run' \
-        | field "json.load(sys.stdin)['TotalSize']")" \
+    "$(api 'Inventory/Items?mediaType=Series&search=Long%20Run' |
+        field "json.load(sys.stdin)['TotalSize']")" \
     "$(api 'Inventory/Items?mediaType=Series' | named 'Long Run' size)"
 check "search reaches a row through its path when its name carries nothing" \
     "$(api 'Inventory/Items?mediaType=Series&search=2020' | field "json.load(sys.stdin)['TotalCount']")" "5"
 check "and reports every matching row it found" \
     "$(api 'Inventory/Items?mediaType=Series&search=Long%20Run' | field "json.load(sys.stdin)['TotalCount']")" "5"
 check "a season a search finds below its show names the show, while an episode named after it and a plain listing do not" \
-    "$(api 'Inventory/Items?mediaType=Series&search=Long%20Run&limit=1000' \
-        | field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")/$(api \
-        'Inventory/Items?mediaType=Series&level=Season&limit=1000' | field "any('Within' in r for r in json.load(sys.stdin)['Rows'])")" \
+    "$(api 'Inventory/Items?mediaType=Series&search=Long%20Run&limit=1000' |
+        field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")/$(api \
+            'Inventory/Items?mediaType=Series&level=Season&limit=1000' | field "any('Within' in r for r in json.load(sys.stdin)['Rows'])")" \
     "Long Run S01E01=None,Long Run S02E01=None,Long Run=None,Season 1=Long Run,Season 2=Long Run/False"
 check "and a track names its album, and a file its book" \
-    "$(api 'Inventory/Items?mediaType=MusicAlbum&search=Track&limit=1000' \
-        | field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")/$(api \
-        'Inventory/Items?mediaType=AudioBook&level=Folder&search=Part&limit=1000' \
-        | field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")" \
+    "$(api 'Inventory/Items?mediaType=MusicAlbum&search=Track&limit=1000' |
+        field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")/$(api \
+            'Inventory/Items?mediaType=AudioBook&level=Folder&search=Part&limit=1000' |
+            field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")" \
     "Track 1=Test Pattern,Track 2=Test Pattern/Disc 1 Part 1=The Disc Book,Disc 1 Part 2=The Disc Book,Disc 2 Part 1=The Disc Book,Part 1=The Long Book,Part 2=The Long Book,Part 3=The Long Book"
 check "an export adds up to the total the table shows, rather than to the levels put together" \
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Series&format=csv&search=Long%20Run" \
@@ -920,16 +955,16 @@ check "a folder whose items are not all measured reports no rate rather than a w
 check "and no size per hour either" \
     "$(printf '%s\n' "$PATCHY" | named 'Patchy' sizePerHour)" "None"
 check "a file that was never probed reports no track count rather than none at all" \
-    "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Series' \
-        | named 'Patchy S01E06' audioTracks)" "None"
+    "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Series' |
+        named 'Patchy S01E06' audioTracks)" "None"
 check "a codec only some of the items below carry is not read as all of them" \
     "$(printf '%s\n' "$PATCHY" | named 'Patchy' videoCodec)" "Gemischt"
 check "while a rate over items that are all measured is still given" \
-    "$(api 'Inventory/Items?mediaType=Series' \
-        | field "[r['Values']['totalBitrate'] is not None for r in json.load(sys.stdin)['Rows'] if r['Values']['name']=='Harbour Lights'][0]")" "True"
+    "$(api 'Inventory/Items?mediaType=Series' |
+        field "[r['Values']['totalBitrate'] is not None for r in json.load(sys.stdin)['Rows'] if r['Values']['name']=='Harbour Lights'][0]")" "True"
 check "resolution sorts by how many pixels it is, not by how the text reads" \
-    "$(api 'Inventory/Items?mediaType=Photo&sortBy=resolution' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['resolution']")" "800x600"
+    "$(api 'Inventory/Items?mediaType=Photo&sortBy=resolution' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['resolution']")" "800x600"
 QUALITY=$(api 'Inventory/Items?mediaType=Movie&columnLevel=MusicVideo&sortBy=quality')
 check "a frame is named by its class, the way jellyfin names it" \
     "$(printf '%s\n' "$QUALITY" | named 'Blue Harbour (2021)' quality)/$(printf '%s\n' "$QUALITY" | named 'Night Signal (2023)' quality)" "1080p/4K"
@@ -948,8 +983,8 @@ check "and one without any is empty" \
     "$(printf '%s\n' "$GENRES" | named 'Night Signal (2023)' genres)" "None"
 EPISODES=$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo')
 check "a series carries its own genres, and so do its season and an episode that has none" \
-    "$(api 'Inventory/Items?mediaType=Series&columnLevel=MusicVideo' | named 'Harbour Lights' genres)/$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' \
-        | field "[r['Values']['genres'] for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Harbour Lights'][0]")/$(printf '%s\n' "$EPISODES" | named 'Harbour Lights S01E01' genres)" \
+    "$(api 'Inventory/Items?mediaType=Series&columnLevel=MusicVideo' | named 'Harbour Lights' genres)/$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' |
+        field "[r['Values']['genres'] for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Harbour Lights'][0]")/$(printf '%s\n' "$EPISODES" | named 'Harbour Lights S01E01' genres)" \
     "Documentary/Documentary/Documentary"
 check "while an episode that names its own keeps them" \
     "$(printf '%s\n' "$EPISODES" | named 'Harbour Lights S01E03' genres)" "Comedy"
@@ -958,8 +993,8 @@ check "and one whose series has none is empty" \
 check "an album has every genre of its tracks rather than reading as mixed" \
     "$(api 'Inventory/Items?mediaType=MusicAlbum&columnLevel=MusicVideo' | named 'Test Pattern' genres)" "Ambient, Electronic"
 check "umlauts sort where the language puts them, not where their code point does" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name' \
-        | field "(lambda n: n.index([x for x in n if x.startswith(chr(196))][0]) < n.index('Blue Harbour (2021)'))([r['Values']['name'] for r in json.load(sys.stdin)['Rows']])")" "True"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=name' |
+        field "(lambda n: n.index([x for x in n if x.startswith(chr(196))][0]) < n.index('Blue Harbour (2021)'))([r['Values']['name'] for r in json.load(sys.stdin)['Rows']])")" "True"
 
 check "search narrows the rows" \
     "$(api 'Inventory/Items?mediaType=Series&level=Episode&search=S01E02' | field "json.load(sys.stdin)['TotalCount']")" "1"
@@ -976,27 +1011,27 @@ check "a filter keeps the rows that meet it" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$HEVC" | names)" "Night Signal (2023)"
 check "and the totals are those of what is left" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$HEVC" | field "json.load(sys.stdin)['TotalSize']")" \
-    "$(wc -c < "$WORK/media/movies/Night Signal (2023)/Night Signal (2023).mkv" | tr -d ' ')"
+    "$(wc -c <"$WORK/media/movies/Night Signal (2023)/Night Signal (2023).mkv" | tr -d ' ')"
 check "a number is held against the value it was given" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"ge","value":1080}]')" | names)" \
     "Blue Harbour (2021),Night Signal (2023)"
 check "a size, a runtime and a rate are held against bytes, seconds and bits per second" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered "[{\"column\":\"size\",\"op\":\"ge\",\"value\":$FEATURE}]")" | names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"duration","op":"le","value":3}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"sizePerHour","op":"ge","value":2000000000}]')" | names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioBitrate","op":"ge","value":600000}]')" | names)" \
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered "[{\"column\":\"size\",\"op\":\"ge\",\"value\":$FEATURE}]")" | names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"duration","op":"le","value":3}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"sizePerHour","op":"ge","value":2000000000}]')" | names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioBitrate","op":"ge","value":600000}]')" | names)" \
     "Blue Harbour (2021)/2/Blue Harbour (2021),Night Signal (2023)/Night Signal (2023)"
 check "a class finds the film its height alone would miss" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"1080p"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "2"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"1080p"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")" "2"
 check "and a class is held against another by its place among them, not by how it reads" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ge","value":"1080p"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"le","value":"360p"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"4k"}]')" | names)" \
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ge","value":"1080p"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"le","value":"360p"}]')" |
+            field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"4k"}]')" | names)" \
     "3/2/Night Signal (2023)"
 check "a quality made of several classes meets at least the classes its lowest reaches, and no other condition" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ge","value":"360p"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"le","value":"4K"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"360p"}]')" \
-        | names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ne","value":"1080p"}]')" | field "json.load(sys.stdin)['TotalCount']")" \
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ge","value":"360p"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"le","value":"4K"}]')" |
+            field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"eq","value":"360p"}]')" |
+            names)/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"quality","op":"ne","value":"1080p"}]')" | field "json.load(sys.stdin)['TotalCount']")" \
     "6/5/Two Part Feature (2019)/3"
 check "text is held against the value whatever its case" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"videoCodec","op":"eq","value":"HEVC"}]')" | names)" "Night Signal (2023)"
@@ -1158,8 +1193,8 @@ edit "$COMMA" '{"Genres": ["Crime, Thriller"], "LockedFields": ["Genres"]}'
 check "a name with a comma in it is one value of a list to = and ≠" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"genres","op":"eq","value":"crime, thriller"}]')" | names)|$(api \
         "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"genres","op":"eq","value":"crime"}]')" | names)|$(api \
-        "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"genres","op":"ne","value":"Crime, Thriller"}]')" | field "json.load(sys.stdin)['TotalCount']")|$(api \
-        'Inventory/Items?mediaType=Movie&columnLevel=MusicVideo' | named 'Night Signal (2023)' genres)" \
+            "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"genres","op":"ne","value":"Crime, Thriller"}]')" | field "json.load(sys.stdin)['TotalCount']")|$(api \
+            'Inventory/Items?mediaType=Movie&columnLevel=MusicVideo' | named 'Night Signal (2023)' genres)" \
     "Night Signal (2023)||6|Crime, Thriller"
 edit "$COMMA" '{"Genres": [], "LockedFields": []}'
 curl -sf -X POST "$BASE/Inventory/Columns?level=MusicVideo" \
@@ -1208,19 +1243,19 @@ check "a rate is held against the digits the table shows, not the ones it is kep
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"frameRate","op":"eq","value":23.976}]')" | names)|$(api \
         "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"frameRate","op":"eq","value":23.98}]')" | names)" "Blue Harbour (2021)|"
 check "a truth value that is false is a value, not an empty cell" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"interlaced","op":"eq","value":false}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "7"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"interlaced","op":"eq","value":false}]')" |
+        field "json.load(sys.stdin)['TotalCount']")" "7"
 check "several conditions all have to be met" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"ge","value":"1080"},{"column":"audioCodec","op":"contains","value":"AAC"}]')" | names)" \
     "Blue Harbour (2021)"
 check "an empty cell meets a negated condition, since it does not hold the value either" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"notContains","value":"aac"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"ne","value":"aac"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "3/3"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"notContains","value":"aac"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"ne","value":"aac"}]')" |
+            field "json.load(sys.stdin)['TotalCount']")" "3/3"
 check "a bound belongs to the range it closes" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"le","value":1080}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"le","value":1079}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "4/3"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"le","value":1080}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"height","op":"le","value":1079}]')" |
+            field "json.load(sys.stdin)['TotalCount']")" "4/3"
 check "a number only some of the items below carry is not read as all of them" \
     "$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"height","op":"ge","value":0}]')" | names)" "Harbour Lights"
 check "an episode is found by its season and by its number" \
@@ -1229,38 +1264,38 @@ check "an episode is found by its season and by its number" \
 check "a film is found by its year" \
     "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"year","op":"eq","value":2021}]')" | names)" "Blue Harbour (2021)"
 check "a track that names no language is found as undetermined" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioLanguages","op":"eq","value":"und"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "5"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioLanguages","op":"eq","value":"und"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")" "5"
 check "search ignores case" \
     "$(api 'Inventory/Items?mediaType=Series&search=long%20run' | field "json.load(sys.stdin)['TotalCount']")" "5"
 check "a cell can be asked whether it holds anything at all" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"empty"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"notEmpty"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "2/5"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"empty"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"audioCodec","op":"notEmpty"}]')" |
+            field "json.load(sys.stdin)['TotalCount']")" "2/5"
 check "a date is held against the day" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"dateAdded","op":"ge","value":"2000-01-01"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"dateAdded","op":"le","value":"2000-01-01"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "7/0"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"dateAdded","op":"ge","value":"2000-01-01"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"dateAdded","op":"le","value":"2000-01-01"}]')" |
+            field "json.load(sys.stdin)['TotalCount']")" "7/0"
 ADDED=$(printf '%s\n' "$STREAMS" | field "[r['Values']['dateAdded'][:10] for r in json.load(sys.stdin)['Rows'] if r['Values']['name']=='Night Signal (2023)'][0]")
 check "and a day is met by every hour of it" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered "[{\"column\":\"dateAdded\",\"op\":\"eq\",\"value\":\"$ADDED\"}]")" \
-        | field "'Night Signal (2023)' in [r['Values']['name'] for r in json.load(sys.stdin)['Rows']]")" "True"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered "[{\"column\":\"dateAdded\",\"op\":\"eq\",\"value\":\"$ADDED\"}]")" |
+        field "'Night Signal (2023)' in [r['Values']['name'] for r in json.load(sys.stdin)['Rows']]")" "True"
 check "a folder whose children disagree meets no condition on that column, not even a negated one" \
     "$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"videoCodec","op":"ne","value":"hevc"}]')" | names)" \
     "Harbour Lights"
 check "nor does it read as empty, or as holding something" \
-    "$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"videoCodec","op":"empty"}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"videoCodec","op":"notEmpty"}]')" | names)" \
+    "$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"videoCodec","op":"empty"}]')" |
+        field "json.load(sys.stdin)['TotalCount']")/$(api "Inventory/Items?mediaType=Series&filters=$(filtered '[{"column":"videoCodec","op":"notEmpty"}]')" | names)" \
     "0/Harbour Lights"
 check "while the level below it is filtered file by file" \
     "$(api "Inventory/Items?mediaType=Series&level=Episode&columnLevel=Series&filters=$HEVC" | names)" "Long Run S02E01"
 check "a search across the levels is filtered on each of them, and still weighs a file once" \
-    "$(api "Inventory/Items?mediaType=Series&search=Long%20Run&filters=$HEVC" \
-        | field "(lambda d: '%s/%s' % (d['TotalCount'], d['TotalSize']))(json.load(sys.stdin))")" \
-    "2/$(wc -c < "$WORK/media/shows/Long Run (2020)/Season 02/Long Run S02E01.mkv" | tr -d ' ')"
+    "$(api "Inventory/Items?mediaType=Series&search=Long%20Run&filters=$HEVC" |
+        field "(lambda d: '%s/%s' % (d['TotalCount'], d['TotalSize']))(json.load(sys.stdin))")" \
+    "2/$(wc -c <"$WORK/media/shows/Long Run (2020)/Season 02/Long Run S02E01.mkv" | tr -d ' ')"
 check "the children of a row are filtered as well" \
-    "$(api "Inventory/Items?mediaType=Series&level=Season&parentIds=$(printf '%s\n' "$SERIES" | identify 'Long Run')&filters=$HEVC" \
-        | field "json.load(sys.stdin)['TotalCount']")" "1"
+    "$(api "Inventory/Items?mediaType=Series&level=Season&parentIds=$(printf '%s\n' "$SERIES" | identify 'Long Run')&filters=$HEVC" |
+        field "json.load(sys.stdin)['TotalCount']")" "1"
 check "an export is filtered the way the table is" \
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=csv&filters=$HEVC" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | python3 -c "
@@ -1335,14 +1370,14 @@ curl -sf -X POST "$BASE/Inventory/Expand?mediaType=Series&level=Episode" \
 check "how far a tab is expanded is remembered" \
     "$(api 'Inventory/Schema' | field "[t['ExpandedTo'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Series'][0]")" "Episode"
 check "and a tab of films can be opened down to their versions, under the name the level goes by" \
-    "$(curl -s -X POST "$BASE/Inventory/Expand?mediaType=Movie&level=version" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-        | field "json.load(sys.stdin)['Level']")/$(api 'Inventory/Schema' | field "[t['ExpandedTo'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie'][0]")" "Version/Version"
-curl -sf -X POST "$BASE/Inventory/Expand?mediaType=Movie&level=Movie" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null \
-    || refused "Inventory/Expand?mediaType=Movie&level=Movie"
+    "$(curl -s -X POST "$BASE/Inventory/Expand?mediaType=Movie&level=version" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+        field "json.load(sys.stdin)['Level']")/$(api 'Inventory/Schema' | field "[t['ExpandedTo'] for t in json.load(sys.stdin)['MediaTypes'] if t['MediaType']=='Movie'][0]")" "Version/Version"
+curl -sf -X POST "$BASE/Inventory/Expand?mediaType=Movie&level=Movie" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null ||
+    refused "Inventory/Expand?mediaType=Movie&level=Movie"
 check "the versions start with columns of their own, and keep the ones chosen for them" \
     "$(api 'Inventory/Items?mediaType=Movie&level=Version&limit=1' | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")/$(curl -sf -X POST "$BASE/Inventory/Columns?level=version" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '["name","path"]' | field "json.load(sys.stdin)['Level']")/$(api 'Inventory/Items?mediaType=Movie&level=Version&limit=1' \
-        | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" \
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '["name","path"]' | field "json.load(sys.stdin)['Level']")/$(api 'Inventory/Items?mediaType=Movie&level=Version&limit=1' |
+            field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" \
     "name,size,duration,sizePerHour,totalBitrate,videoCodec,resolution,videoRange,audioCodec,audioLayout,path/Version/name,path"
 check "the schema says how each column is to be formatted" \
     "$(api 'Inventory/Schema' | field "','.join(sorted('%s=%s' % (c['Key'], c['Format']) for c in json.load(sys.stdin)['Columns'] if c['Key'] in ('size', 'duration', 'sizePerHour', 'dateAdded', 'played')))")" \
@@ -1382,8 +1417,8 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=Movie" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d '["name","size","lastPlayed","playCount","played"]' >/dev/null || refused "Inventory/Columns?level=Movie"
 check "an unplayed item counts no plays, which a filter and a sort can hold it by" \
-    "$(api 'Inventory/Items?mediaType=Movie&limit=1' | field "json.load(sys.stdin)['Rows'][0]['Values']['playCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"playCount","op":"le","value":0}]')" \
-        | field "json.load(sys.stdin)['TotalCount']")" "0/7"
+    "$(api 'Inventory/Items?mediaType=Movie&limit=1' | field "json.load(sys.stdin)['Rows'][0]['Values']['playCount']")/$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"playCount","op":"le","value":0}]')" |
+        field "json.load(sys.stdin)['TotalCount']")" "0/7"
 check "an unplayed item is not marked played" \
     "$(api 'Inventory/Items?mediaType=Movie&limit=1' | field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "False"
 
@@ -1394,8 +1429,8 @@ sleep 2
 check "marking an item played shows up in the table" \
     "$(api 'Inventory/Items?mediaType=Movie&sortBy=played&descending=true&limit=1' | field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "True"
 
-for episode in $(api 'Inventory/Items?mediaType=Series&level=Episode&search=Harbour%20Lights' \
-    | field "' '.join(r['Id'] for r in json.load(sys.stdin)['Rows'])"); do
+for episode in $(api 'Inventory/Items?mediaType=Series&level=Episode&search=Harbour%20Lights' |
+    field "' '.join(r['Id'] for r in json.load(sys.stdin)['Rows'])"); do
     play "$episode"
     sleep 1
 done
@@ -1414,16 +1449,16 @@ check "a series with an episode left over is not played" \
 check "though it counts the play it has" \
     "$(printf '%s\n' "$WATCHED" | named 'Long Run' playCount)" "1"
 check "and of its seasons only the one played through is played" \
-    "$(api "Inventory/Items?mediaType=Series&level=Season&columnLevel=Series&parentIds=$(printf '%s\n' "$WATCHED" | identify 'Long Run')" \
-        | field "','.join(str(r['Values']['played']) for r in json.load(sys.stdin)['Rows'])")" "True,False"
+    "$(api "Inventory/Items?mediaType=Series&level=Season&columnLevel=Series&parentIds=$(printf '%s\n' "$WATCHED" | identify 'Long Run')" |
+        field "','.join(str(r['Values']['played']) for r in json.load(sys.stdin)['Rows'])")" "True,False"
 check "a season is played once its own episodes are" \
-    "$(api "Inventory/Items?mediaType=Series&level=Season&columnLevel=Series&parentIds=$(printf '%s\n' "$WATCHED" | identify 'Harbour Lights')" \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "True"
+    "$(api "Inventory/Items?mediaType=Series&level=Season&columnLevel=Series&parentIds=$(printf '%s\n' "$WATCHED" | identify 'Harbour Lights')" |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "True"
 
 curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=csv" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/export.csv" || refused "Inventory/Export?format=csv" GET
 check "csv export carries a header and every row" \
-    "$(wc -l < "$WORK/export.csv" | tr -d ' ')" "8"
+    "$(wc -l <"$WORK/export.csv" | tr -d ' ')" "8"
 check "csv export is utf-8 with the mark excel needs, and crlf line endings" \
     "$(python3 -c "
 data = open('$WORK/export.csv', 'rb').read()
@@ -1484,7 +1519,7 @@ for invented in x-invented root de-x-private; do
     check "a culture the runtime does not ship is answered the invariant way, not with an error: $invented" \
         "$(curl -s -w ' %{http_code}' "$BASE/Inventory/Export?mediaType=Series&level=Episode&format=csv&culture=$invented" \
             -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | tail -c 4)/$(curl -sf "$BASE/Inventory/Export?mediaType=Series&level=Episode&format=csv&culture=$invented" \
-            -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | head -1 | tr -dc ',;')" " 200/,,"
+                -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | head -1 | tr -dc ',;')" " 200/,,"
 done
 check "while the same export in english keeps the comma between its fields" \
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Series&level=Episode&format=csv" \
@@ -1509,8 +1544,8 @@ import csv, io, sys
 print(len(list(csv.reader(io.StringIO(sys.stdin.buffer.read().decode('utf-8-sig'))))) - 1)")" "1/9"
 check "the books of the audiobook tab are exported under its name, their files beside them" \
     "$(curl -sf -o /dev/null -D - "$BASE/Inventory/Export?mediaType=AudioBook&level=Folder&format=csv" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | grep -ci 'filename=inventory-audiobook.csv')/$(curl -sf -o /dev/null -D - "$BASE/Inventory/Export?mediaType=AudioBook&level=AudioBook&format=csv" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | grep -ci 'filename=inventory-audiobook-files.csv')" "1/1"
-curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=ods" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/export.ods" \
-    || refused "Inventory/Export?format=ods" GET
+curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=ods" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/export.ods" ||
+    refused "Inventory/Export?format=ods" GET
 check "ods export opens as a spreadsheet" \
     "$(python3 -c "
 import sys, zipfile
@@ -1565,8 +1600,8 @@ want = ['office:value-type=\"date\"', 'office:date-value=', 'office:value-type=\
 print('ok' if all(w in content for w in want) else [w for w in want if w not in content])")" "ok"
 check "and the words beside them follow the language, the way the csv does" \
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=ods&culture=de" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/de.ods" \
-      && python3 -c "
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/de.ods" &&
+        python3 -c "
 import zipfile
 content = zipfile.ZipFile('$WORK/de.ods').read('content.xml').decode()
 print('ok' if '<text:p>Ja</text:p>' in content and '<text:p>true</text:p>' not in content else 'english')")" "ok"
@@ -1580,9 +1615,9 @@ check "the csv names the unit of a number in its header, having no format to sho
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Series&format=csv" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | head -1 | tr -d '\r' | cut -d, -f2-6)" \
     "Items,Size (B),Duration (s),Bitrate (bit/s),Size/hour (B)"
-api 'Inventory/Items?mediaType=Series' > "$WORK/series.json"
-curl -sf "$BASE/Inventory/Export?mediaType=Series&format=ods" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/series.ods" \
-    || refused "Inventory/Export?mediaType=Series&format=ods" GET
+api 'Inventory/Items?mediaType=Series' >"$WORK/series.json"
+curl -sf "$BASE/Inventory/Export?mediaType=Series&format=ods" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -o "$WORK/series.ods" ||
+    refused "Inventory/Export?mediaType=Series&format=ods" GET
 check "a runtime in the ods is a time, the one the table shows, counted in hours past a day" \
     "$(python3 -c "
 import json, re, zipfile
@@ -1645,8 +1680,8 @@ check "the format is read whatever its case" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"")" "200"
 check "a spreadsheet is offered as one, named after the level it lists" \
     "$(curl -sf -o /dev/null -D- "$BASE/Inventory/Export?mediaType=Series&level=Episode&format=ods" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | tr -d '\r' \
-        | grep -ci -e '^content-type: application/vnd.oasis.opendocument.spreadsheet$' -e 'filename=inventory-episode.ods')" "2"
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | tr -d '\r' |
+        grep -ci -e '^content-type: application/vnd.oasis.opendocument.spreadsheet$' -e 'filename=inventory-episode.ods')" "2"
 check "an export tells the browser how long it is going to be" \
     "$(curl -sf -o /dev/null -D- "$BASE/Inventory/Export?mediaType=Movie&format=csv" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | grep -ci '^content-length:')" "1"
@@ -1665,8 +1700,8 @@ check "the configuration page carries the table it is supposed to draw" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | grep -c 'id="invBody"')" "1"
 check "the table has its own entry in the dashboard sidebar" \
     "$(curl -sf "$BASE/web/ConfigurationPages?enableInMainMenu=true" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-        | field "[p['DisplayName'] for p in json.load(sys.stdin) if p['Name'] == 'Inventory']")" "['Inventory']"
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+        field "[p['DisplayName'] for p in json.load(sys.stdin) if p['Name'] == 'Inventory']")" "['Inventory']"
 menu() {
     curl -sf "$BASE/web/ConfigurationPages?enableInMainMenu=true" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
         -H "Accept-Language: $1" | field "[p['DisplayName'] for p in json.load(sys.stdin) if p['Name'] == 'Inventory'][0]"
@@ -1686,15 +1721,15 @@ printf '%s\n' "$SECOND" | python3 -c "
 import json, sys
 policy = json.load(sys.stdin)['Policy']
 policy['IsAdministrator'] = True
-print(json.dumps(policy))" > "$WORK/policy.json"
+print(json.dumps(policy))" >"$WORK/policy.json"
 curl -sf -X POST "$BASE/Users/$SECOND_ID/Policy" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
     -H "$JSON" -d @"$WORK/policy.json" >/dev/null || refused "Users/$SECOND_ID/Policy"
 SECOND_TOKEN=$(curl -sf -X POST "$BASE/Users/AuthenticateByName" -H "$JSON" -H "$CLIENT" \
     -d '{"Username":"second","Pw":"secondtest"}' | field "json.load(sys.stdin)['AccessToken']")
 check "playback belongs to whoever asks, not to whoever played it" \
     "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&sortBy=played&descending=true&limit=1" \
-        -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "False"
+        -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['played']")" "False"
 
 curl -sf -X POST "$BASE/Inventory/Columns?level=Movie" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
@@ -1714,30 +1749,30 @@ check "and both count as having played it to the end" \
     "$(printf '%s\n' "$BOTH_PLAYED" | field "json.load(sys.stdin)['Rows'][0]['Values']['everyonePlayed']")" "2"
 check "and it is dated by the later of the two plays" \
     "$(printf '%s\n' "$BOTH_PLAYED" | field "json.load(sys.stdin)['Rows'][0]['Values']['everyoneLastPlayed'][:19]")" \
-    "$(curl -sf "$BASE/Items/$MOVIE_ID?userId=$SECOND_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-        | field "json.load(sys.stdin)['UserData']['LastPlayedDate'][:19]")"
+    "$(curl -sf "$BASE/Items/$MOVIE_ID?userId=$SECOND_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+        field "json.load(sys.stdin)['UserData']['LastPlayedDate'][:19]")"
 TWO_CUTS=$(api 'Inventory/Items?mediaType=Movie&search=Two%20Cuts' | field "json.load(sys.stdin)['Rows'][0]['Id']")
-play "$(curl -sf "$BASE/Items/$TWO_CUTS?userId=$USER_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-    | field "[s['Id'] for s in json.load(sys.stdin)['MediaSources'] if 'Directors' in s['Name']][0]")" "$SECOND_TOKEN" "$SECOND_ID"
+play "$(curl -sf "$BASE/Items/$TWO_CUTS?userId=$USER_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+    field "[s['Id'] for s in json.load(sys.stdin)['MediaSources'] if 'Directors' in s['Name']][0]")" "$SECOND_TOKEN" "$SECOND_ID"
 check "a film played in its second cut counts and dates that play, which jellyfin keeps on the cut" \
-    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&search=Two%20Cuts" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" \
-        | field "(lambda v: '%s/%s/%s' % (v['played'], v['everyonePlayCount'], v['everyoneLastPlayed'] is not None))(json.load(sys.stdin)['Rows'][0]['Values'])")" \
+    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&search=Two%20Cuts" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" |
+        field "(lambda v: '%s/%s/%s' % (v['played'], v['everyonePlayCount'], v['everyoneLastPlayed'] is not None))(json.load(sys.stdin)['Rows'][0]['Values'])")" \
     "True/1/True"
 check "and the row of that cut counts the play, while jellyfin marks every cut of the film played" \
-    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&level=Version&parentIds=$TWO_CUTS&columnLevel=Movie" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" \
-        | field "','.join('%s=%s/%s' % (r['Values']['name'], r['Values']['played'], r['Values']['everyonePlayCount']) for r in json.load(sys.stdin)['Rows'])")" \
+    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&level=Version&parentIds=$TWO_CUTS&columnLevel=Movie" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" |
+        field "','.join('%s=%s/%s' % (r['Values']['name'], r['Values']['played'], r['Values']['everyonePlayCount']) for r in json.load(sys.stdin)['Rows'])")" \
     "Two Cuts (2019)=True/0,Two Cuts (2019) - Directors Cut=True/1"
 curl -sf -X POST "$BASE/Auth/Keys?app=inventory-test" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Auth/Keys"
-KEY=$(curl -sf "$BASE/Auth/Keys" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-    | field "[k['AccessToken'] for k in json.load(sys.stdin)['Items'] if k['AppName']=='inventory-test'][0]")
+KEY=$(curl -sf "$BASE/Auth/Keys" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+    field "[k['AccessToken'] for k in json.load(sys.stdin)['Items'] if k['AppName']=='inventory-test'][0]")
 check "an api key is nobody's, so it reads the totals and no playback of its own" \
     "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&sortBy=everyonePlayCount&descending=true&limit=1" \
-        -H "Authorization: MediaBrowser Token=\"$KEY\"" \
-        | field "(lambda v: '%s/%s' % (v['played'], v['everyonePlayCount']))(json.load(sys.stdin)['Rows'][0]['Values'])")" "None/2"
+        -H "Authorization: MediaBrowser Token=\"$KEY\"" |
+        field "(lambda v: '%s/%s' % (v['played'], v['everyonePlayCount']))(json.load(sys.stdin)['Rows'][0]['Values'])")" "None/2"
 
 curl -sf -X POST "$BASE/Inventory/Columns?level=MusicVideo" \
-    -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '["name","series","collections","playlists"]' >/dev/null \
-    || refused "Inventory/Columns?level=MusicVideo"
+    -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '["name","series","collections","playlists"]' >/dev/null ||
+    refused "Inventory/Columns?level=MusicVideo"
 targets() {
     curl -s -X POST "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d "$1"
 }
@@ -1765,7 +1800,7 @@ settled
 UNSCANNED=$(scanned)
 SHELF=$(targets "{\"Kind\":\"Collection\",\"Name\":\" Inventory Shelf 10 \",\"Ids\":[\"$BLUE\",\"$SERIES_ID\",\"$TRACK\",\"$PHOTO\"]}")
 SHELF_ID=$(printf '%s\n' "$SHELF" | field "json.load(sys.stdin)['Id']")
-api 'Library/VirtualFolders' > "$WORK/libraries.json"
+api 'Library/VirtualFolders' >"$WORK/libraries.json"
 curl -sf -X POST "$BASE/Library/VirtualFolders/LibraryOptions" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d "$(OFFLINE="$OFFLINE" python3 -c "
 import json, os, sys
@@ -1776,8 +1811,8 @@ check "a new collection takes the film and the series picked, under the name typ
     "$(printf '%s\n' "$SHELF" | outcome)" "Inventory Shelf 10/2/2"
 check "and the table names it on the next call" "$(listed Movie 'Blue Harbour (2021)' collections)" "Inventory Shelf 10"
 check "a series in a collection names it, and its episodes, which are not in it themselves, do not" \
-    "$(listed Series 'Harbour Lights' collections)/$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' \
-        | named 'Harbour Lights S01E01' collections)" "Inventory Shelf 10/None"
+    "$(listed Series 'Harbour Lights' collections)/$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' |
+        named 'Harbour Lights S01E01' collections)" "Inventory Shelf 10/None"
 check "and jellyfin holds both in it" \
     "$(api "Items?parentId=$SHELF_ID&userId=$USER_ID" | field "json.load(sys.stdin)['TotalRecordCount']")" "2"
 check "and locks it, as jellyfin-web does, so a collection on TMDb of the same name cannot take it over" \
@@ -1795,8 +1830,8 @@ print(json.dumps({'Kind': 'Collection', 'Name': 'Inventory Shelf 9', 'All': {
 check "a film in two collections names both, in the order their numbers go" \
     "$(listed Movie 'Blue Harbour (2021)' collections)" "Inventory Shelf 9, Inventory Shelf 10"
 check "a new collection named like one there is goes into that one" \
-    "$(targets "{\"Kind\":\"Collection\",\"Name\":\"inventory shelf 10\",\"Ids\":[\"$DOUBLE\"]}" \
-        | field "(lambda d: '%s/%s' % (d['Id'] == '$SHELF_ID', d['Count']))(json.load(sys.stdin))")/$(listed Movie 'Double Cut (2022)' collections)" \
+    "$(targets "{\"Kind\":\"Collection\",\"Name\":\"inventory shelf 10\",\"Ids\":[\"$DOUBLE\"]}" |
+        field "(lambda d: '%s/%s' % (d['Id'] == '$SHELF_ID', d['Count']))(json.load(sys.stdin))")/$(listed Movie 'Double Cut (2022)' collections)" \
     "True/1/Inventory Shelf 10"
 refusal() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d "$1"; }
 check "a new collection or playlist named with a dot in front, a folder jellyfin hides, is refused" \
@@ -1818,8 +1853,8 @@ check "taking items out of a collection counts those it held, and skips a photo"
     "$(targets "{\"Kind\":\"Collection\",\"Remove\":true,\"Id\":\"$SHELF_ID\",\"Ids\":[\"$BLUE\",\"$DOUBLE\",\"$TWO_CUTS\",\"$PHOTO\"]}" | outcome)" \
     "Inventory Shelf 10/2/1"
 check "and the table drops its name" "$(listed Movie 'Blue Harbour (2021)' collections)" "Inventory Shelf 9"
-TRACK_SHELF=$(curl -sf -X POST "$BASE/Collections?name=Inventory%20Tracks&ids=$TRACK" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-    | field "json.load(sys.stdin)['Id']")
+TRACK_SHELF=$(curl -sf -X POST "$BASE/Collections?name=Inventory%20Tracks&ids=$TRACK" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+    field "json.load(sys.stdin)['Id']")
 check "a track jellyfin put into a collection comes out of it again" \
     "$(targets "{\"Kind\":\"Collection\",\"Remove\":true,\"Id\":\"$TRACK_SHELF\",\"Ids\":[\"$TRACK\"]}" | outcome)" "Inventory Tracks/1/0"
 # Jellyfin rewrites the collection's folder after a removal, and a delete that meets it finds the folder not empty.
@@ -1835,9 +1870,9 @@ MIX_ID=$(printf '%s\n' "$MIX" | field "json.load(sys.stdin)['Id']")
 check "a new playlist takes the episodes of a series and a film, and skips a book and a photo" \
     "$(printf '%s\n' "$MIX" | outcome)" "Inventory Mix/4/2"
 check "and the table names it on the film, the series, its season and an episode" \
-    "$(listed Movie 'Night Signal (2023)' playlists)/$(listed Series 'Harbour Lights' playlists)/$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' \
-        | field "[r['Values']['playlists'] for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Harbour Lights'][0]")/$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' \
-        | named 'Harbour Lights S01E02' playlists)" "Inventory Mix/Inventory Mix/Inventory Mix/Inventory Mix"
+    "$(listed Movie 'Night Signal (2023)' playlists)/$(listed Series 'Harbour Lights' playlists)/$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' |
+        field "[r['Values']['playlists'] for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Harbour Lights'][0]")/$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=MusicVideo' |
+            named 'Harbour Lights S01E02' playlists)" "Inventory Mix/Inventory Mix/Inventory Mix/Inventory Mix"
 check "adding the series again adds only the episode beside it that the playlist did not hold" \
     "$(targets "{\"Kind\":\"Playlist\",\"Id\":\"$MIX_ID\",\"Ids\":[\"$SERIES_ID\",\"$LONG_FIRST\"]}" | outcome)" "Inventory Mix/1/0"
 check "which leaves every episode in it once" \
@@ -1856,8 +1891,8 @@ check "a playlist is found among the others a series is in" \
 check "the caller's playlists are offered by name" \
     "$(api 'Inventory/Targets' | field "','.join(p['Name'] for p in json.load(sys.stdin)['Playlists'])")" "Another Mix,Inventory Mix"
 held() {
-    curl -s -X POST "$BASE/Inventory/Targets/Held" -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d "$1" \
-        | field "(lambda d: '%s/%s' % (','.join(c['Name'] for c in d['Collections']), None if d.get('Playlists') is None else ','.join(p['Name'] for p in d['Playlists'])))(json.load(sys.stdin))"
+    curl -s -X POST "$BASE/Inventory/Targets/Held" -H "Authorization: MediaBrowser Token=\"${2:-$TOKEN}\"" -H "$JSON" -d "$1" |
+        field "(lambda d: '%s/%s' % (','.join(c['Name'] for c in d['Collections']), None if d.get('Playlists') is None else ','.join(p['Name'] for p in d['Playlists'])))(json.load(sys.stdin))"
 }
 check "what holds a pick is the collections it is in and the playlists that hold what it plays" \
     "$(held "{\"Ids\":[\"$BLUE\",\"$SERIES_ID\"]}")" "Inventory Shelf 9,Inventory Shelf 10/Inventory Mix"
@@ -1889,21 +1924,21 @@ done
 check "and so is a playlist for an api key, which is nobody's, or one another user owns" \
     "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$KEY\"" -H "$JSON" \
         -d "{\"Kind\":\"Playlist\",\"Name\":\"Keyed\",\"Ids\":[\"$BLUE\"]}")/$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/Inventory/Targets" \
-        -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" -H "$JSON" -d "{\"Kind\":\"Playlist\",\"Id\":\"$MIX_ID\",\"Ids\":[\"$BLUE\"]}")" "400/400"
+            -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" -H "$JSON" -d "{\"Kind\":\"Playlist\",\"Id\":\"$MIX_ID\",\"Ids\":[\"$BLUE\"]}")" "400/400"
 check "a target that does not exist is not found, nor is a playlist named as a collection" \
     "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
         -d "{\"Kind\":\"Collection\",\"Id\":\"0123456789abcdef0123456789abcdef\",\"Ids\":[\"$BLUE\"]}")/$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/Inventory/Targets" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d "{\"Kind\":\"Collection\",\"Id\":\"$MIX_ID\",\"Ids\":[\"$BLUE\"]}")" "404/404"
+            -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d "{\"Kind\":\"Collection\",\"Id\":\"$MIX_ID\",\"Ids\":[\"$BLUE\"]}")" "404/404"
 check "an api key is offered every collection and no playlist, refused requests having created nothing" \
-    "$(curl -sf "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$KEY\"" \
-        | field "(lambda d: '%s/%s' % (len(d['Collections']), d.get('Playlists')))(json.load(sys.stdin))")" "2/None"
+    "$(curl -sf "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$KEY\"" |
+        field "(lambda d: '%s/%s' % (len(d['Collections']), d.get('Playlists')))(json.load(sys.stdin))")" "2/None"
 check "nor reads a playlist on a row" \
-    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&columnLevel=MusicVideo" -H "Authorization: MediaBrowser Token=\"$KEY\"" \
-        | named 'Night Signal (2023)' playlists)" "None"
+    "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&columnLevel=MusicVideo" -H "Authorization: MediaBrowser Token=\"$KEY\"" |
+        named 'Night Signal (2023)' playlists)" "None"
 check "another administrator is not offered a playlist that is not his, nor sees it on a row" \
     "$(curl -sf "$BASE/Inventory/Targets" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" | field "json.load(sys.stdin)['Playlists']")/$(curl -sf \
-        "$BASE/Inventory/Items?mediaType=Movie&columnLevel=MusicVideo" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" \
-        | named 'Night Signal (2023)' playlists)" "[]/None"
+        "$BASE/Inventory/Items?mediaType=Movie&columnLevel=MusicVideo" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" |
+        named 'Night Signal (2023)' playlists)" "[]/None"
 shared() {
     curl -sf -X POST "$BASE/Playlists" -H "Authorization: MediaBrowser Token=\"$SECOND_TOKEN\"" -H "$JSON" \
         -d "{\"Name\":\"$1\",\"Ids\":[\"$BLUE\"],\"UserId\":\"$SECOND_ID\",\"IsPublic\":$2,\"Users\":$3}" | field "json.load(sys.stdin)['Id']"
@@ -1936,8 +1971,8 @@ check "a listing of versions picked whole puts each film in once" \
 
 LONG_RUN=$(api 'Inventory/Items?mediaType=Series' | identify 'Long Run')
 check "a series left out of a search that also finds its seasons leaves the seasons in" \
-    "$(targets "{\"Kind\":\"Collection\",\"Name\":\"Inventory Seasons\",\"All\":{\"MediaType\":\"Series\",\"Search\":\"Long Run\",\"Except\":[\"$LONG_RUN\"]}}" | outcome)|$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' \
-        | field "','.join(str(r['Values'].get('collections')) for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Long Run')")" \
+    "$(targets "{\"Kind\":\"Collection\",\"Name\":\"Inventory Seasons\",\"All\":{\"MediaType\":\"Series\",\"Search\":\"Long Run\",\"Except\":[\"$LONG_RUN\"]}}" | outcome)|$(api 'Inventory/Items?mediaType=Series&level=Season&columnLevel=MusicVideo' |
+        field "','.join(str(r['Values'].get('collections')) for r in json.load(sys.stdin)['Rows'] if r['Values']['series']=='Long Run')")" \
     "Inventory Seasons/2/0|Inventory Seasons,Inventory Seasons"
 check "and what holds that selection is what holds the seasons" \
     "$(held "{\"All\":{\"MediaType\":\"Series\",\"Search\":\"Long Run\",\"Except\":[\"$LONG_RUN\"]}}")" "Inventory Seasons/Another Mix,Inventory Mix"
@@ -1992,29 +2027,33 @@ check "and nobody where each user has played a different part of it" \
 # Nothing tells a plugin that an account is gone, so the totals have to notice by themselves.
 curl -sf -X DELETE "$BASE/Users/$SECOND_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Users/$SECOND_ID" DELETE
 check "a deleted account stops counting toward the totals" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=everyonePlayCount&descending=true&limit=1' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['everyonePlayCount']")" "1"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=everyonePlayCount&descending=true&limit=1' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['everyonePlayCount']")" "1"
 
 # Sixty-five accounts, because the count was a bitmask once and stopped at sixty-four.
 CROWD=0
 while [ "$CROWD" -lt 65 ]; do
     EXTRA=$(curl -sf -X POST "$BASE/Users/New" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
         -d "{\"Name\":\"crowd$CROWD\",\"Password\":\"crowdtest\"}" | field "json.load(sys.stdin)['Id']")
-    case "$EXTRA" in ""|"<unparseable>") echo "could not create crowd$CROWD" >&2; exit 1 ;; esac
+    case "$EXTRA" in "" | "<unparseable>")
+        echo "could not create crowd$CROWD" >&2
+        exit 1
+        ;;
+    esac
     curl -sf -X POST "$BASE/Users/$EXTRA/PlayedItems/$MOVIE_ID" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '{}' >/dev/null \
-        || refused "Users/$EXTRA/PlayedItems/$MOVIE_ID"
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '{}' >/dev/null ||
+        refused "Users/$EXTRA/PlayedItems/$MOVIE_ID"
     CROWD=$((CROWD + 1))
 done
 check "a film every account has played is counted past sixty-four" \
-    "$(api 'Inventory/Items?mediaType=Movie&sortBy=everyonePlayed&descending=true&limit=1' \
-        | field "json.load(sys.stdin)['Rows'][0]['Values']['everyonePlayed']")" "66"
+    "$(api 'Inventory/Items?mediaType=Movie&sortBy=everyonePlayed&descending=true&limit=1' |
+        field "json.load(sys.stdin)['Rows'][0]['Values']['everyonePlayed']")" "66"
 check "while a series still counts only the account that watched every episode of it" \
     "$(api 'Inventory/Items?mediaType=Series' | named 'Harbour Lights' everyonePlayed)" "1"
 NIGHT=$(api 'Inventory/Items?mediaType=Movie' | identify 'Night Signal (2023)')
 BEFORE=$(api 'Inventory/Items?mediaType=Movie' | named 'Night Signal (2023)' everyonePlayCount)
-curl -sf -X POST "$BASE/Users/$EXTRA/PlayedItems/$NIGHT" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '{}' >/dev/null \
-    || refused "Users/$EXTRA/PlayedItems/$NIGHT"
+curl -sf -X POST "$BASE/Users/$EXTRA/PlayedItems/$NIGHT" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d '{}' >/dev/null ||
+    refused "Users/$EXTRA/PlayedItems/$NIGHT"
 check "a play by another account reaches the totals the caller had already read" \
     "$BEFORE/$(api 'Inventory/Items?mediaType=Movie' | named 'Night Signal (2023)' everyonePlayCount)" "0/1"
 
@@ -2022,16 +2061,16 @@ echo "== the page =="
 # The page is half the plugin and nothing else ever runs it, so it is driven here against the
 # answers this server just gave, with the web client's globals stubbed out.
 mkdir -p "$WORK/page"
-cp "$ROOT/Jellyfin.Plugin.Inventory/Configuration/configPage.html" "$ROOT/test/page.mjs" \
-   "$ROOT/test/rows.json" "$WORK/page/"
+cp "$ROOT/Jellyfin.Plugin.Inventory/Configuration/configPage.html" "$ROOT/tests/page.mjs" \
+    "$ROOT/tests/rows.json" "$WORK/page/"
 curl -sf -X POST "$BASE/Inventory/Columns?level=Movie" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
     -H "$JSON" -d '["name","size","duration","sizePerHour","videoCodec","interlaced"]' >/dev/null || refused "Inventory/Columns?level=Movie"
 # Two rows to a page, so the pager has something to count.
 curl -sf -X POST "$BASE/Inventory/PageSize?size=2" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Inventory/PageSize?size=2"
-api 'Inventory/Schema' > "$WORK/page/schema.json"
-api 'Inventory/Items?mediaType=Movie&sortBy=size&descending=true&limit=100' > "$WORK/page/items.json"
-api 'Inventory/Items?mediaType=Movie&search=Two%20Part' > "$WORK/page/one.json"
+api 'Inventory/Schema' >"$WORK/page/schema.json"
+api 'Inventory/Items?mediaType=Movie&sortBy=size&descending=true&limit=100' >"$WORK/page/items.json"
+api 'Inventory/Items?mediaType=Movie&search=Two%20Part' >"$WORK/page/one.json"
 docker run --rm --init --security-opt label=disable --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e TZ=Asia/Tokyo -e "JSDOM=$JSDOM_VERSION" -v "$WORK/page:/w" -w /w "$NODE_IMAGE" sh -c \
     'set -e
@@ -2040,8 +2079,11 @@ docker run --rm --init --security-opt label=disable --user "$(id -u):$(id -g)" -
            || { sleep 15; npm install --no-audit --no-fund --loglevel=error "jsdom@$JSDOM"; }
          touch "node_modules/.jsdom-$JSDOM"; }
      node /w/page.mjs /w/configPage.html /w/schema.json /w/items.json /w/one.json /w/rows.json' \
-    > "$WORK/page/report.txt" 2> "$WORK/page/error.txt" \
-  || { echo "the page did not render:"; tail -5 "$WORK/page/error.txt"; }
+    >"$WORK/page/report.txt" 2>"$WORK/page/error.txt" ||
+    {
+        echo "the page did not render:"
+        tail -5 "$WORK/page/error.txt"
+    }
 rendered() { sed -n "s/^$1=//p" "$WORK/page/report.txt"; }
 
 check "the page turns its state into the query it sends" \
@@ -2209,12 +2251,12 @@ check "a level given in another case is stored the way the table asks for it" \
         -d '["name","size"]' | field "json.load(sys.stdin)['Level']")" "Movie"
 
 check "a filter reads the caller's playback though no column on screen does" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"played","op":"eq","value":true}]')" \
-        | field "(lambda d: '%s/%s' % (d['TotalCount'], ','.join(c['Key'] for c in d['Columns'])))(json.load(sys.stdin))")" "1/name,size"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"played","op":"eq","value":true}]')" |
+        field "(lambda d: '%s/%s' % (d['TotalCount'], ','.join(c['Key'] for c in d['Columns'])))(json.load(sys.stdin))")" "1/name,size"
 
 check "and one on the totals reads every account's" \
-    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"everyonePlayCount","op":"ge","value":2}]')" \
-        | field "(lambda d: '%s/%s' % (d['TotalCount'], ','.join(c['Key'] for c in d['Columns'])))(json.load(sys.stdin))")" "1/name,size"
+    "$(api "Inventory/Items?mediaType=Movie&filters=$(filtered '[{"column":"everyonePlayCount","op":"ge","value":2}]')" |
+        field "(lambda d: '%s/%s' % (d['TotalCount'], ','.join(c['Key'] for c in d['Columns'])))(json.load(sys.stdin))")" "1/name,size"
 check "and so does a sort, which puts the one film played last" \
     "$(api 'Inventory/Items?mediaType=Movie&sortBy=played&limit=100' | field "json.load(sys.stdin)['Rows'][-1]['Id']")" "$MOVIE_ID"
 
@@ -2226,8 +2268,8 @@ check "and the export says the same" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"")" "400"
 check "an empty column level falls back to the level being listed" \
     "$(curl -sf "$BASE/Inventory/Items?mediaType=Movie&columnLevel=&limit=1" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
-        | field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" "name,size"
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" |
+        field "','.join(c['Key'] for c in json.load(sys.stdin)['Columns'])")" "name,size"
 check "unknown media type is rejected" \
     "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/Inventory/Items?mediaType=Nonsense" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"")" "400"
@@ -2242,8 +2284,8 @@ check "the largest page the table offers is taken" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"")" "200"
 check "a page holds what was asked for" \
     "$(curl -sf -X POST "$BASE/Inventory/PageSize?size=3" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null \
-      && api 'Inventory/Items?mediaType=Movie' | field "len(json.load(sys.stdin)['Rows'])")" "3"
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null &&
+        api 'Inventory/Items?mediaType=Movie' | field "len(json.load(sys.stdin)['Rows'])")" "3"
 check "the export is not cut off at the page size" \
     "$(curl -sf "$BASE/Inventory/Export?mediaType=Movie&format=csv" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | python3 -c "
@@ -2253,8 +2295,8 @@ print(len(list(csv.reader(io.StringIO(sys.stdin.buffer.read().decode('utf-8-sig'
 curl -sf -X POST "$BASE/Inventory/PageSize?size=1" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Inventory/PageSize?size=1"
 check "expanding is not cut off at the page size either" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID" \
-        | field "len(json.load(sys.stdin)['Rows'])")" "3"
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&parentIds=$SEASON_ID" |
+        field "len(json.load(sys.stdin)['Rows'])")" "3"
 curl -sf -X POST "$BASE/Inventory/PageSize?size=3" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Inventory/PageSize?size=3"
 
@@ -2268,8 +2310,8 @@ json.dump(item, open('$WORK/album-renamed.json', 'w'))"
 curl -sf -X POST "$BASE/Items/$ALBUM_ID" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d @"$WORK/album-renamed.json" >/dev/null || refused "Items/$ALBUM_ID"
 i=0
-until [ "$(api 'Inventory/Items?mediaType=MusicAlbum' | named '@Renamed;=1+1' name)" = "@Renamed;=1+1" ] \
-    || [ "$i" -gt 10 ]; do
+until [ "$(api 'Inventory/Items?mediaType=MusicAlbum' | named '@Renamed;=1+1' name)" = "@Renamed;=1+1" ] ||
+    [ "$i" -gt 10 ]; do
     i=$((i + 1))
     sleep 1
 done
@@ -2290,23 +2332,27 @@ curl -sf -X POST "$BASE/Items/$ALBUM_ID" -H "Authorization: MediaBrowser Token=\
 echo "== a growing library =="
 cp -r "$WORK/media/movies/Blue Harbour (2021)" "$WORK/media/movies/Late Arrival 2 (2025)"
 mv "$WORK/media/movies/Late Arrival 2 (2025)/Blue Harbour (2021).mkv" \
-   "$WORK/media/movies/Late Arrival 2 (2025)/Late Arrival 2 (2025).mkv"
+    "$WORK/media/movies/Late Arrival 2 (2025)/Late Arrival 2 (2025).mkv"
 cp -r "$WORK/media/spare/Late Arrival 10 (2025)" "$WORK/media/spare/Late Arrival 11 (2025)" "$WORK/media/spare/Disc Rip (2001)" "$WORK/media/movies/"
 mkdir -p "$WORK/media/movies/Late Cut (2025)"
 cp "$WORK/media/movies/Blue Harbour (2021)/Blue Harbour (2021).mkv" "$WORK/media/movies/Late Cut (2025)/Late Cut (2025) - 1080p.mkv"
 cp "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" "$WORK/media/movies/Late Cut (2025)/Late Cut (2025) - 360p.mkv"
 mkdir -p "$WORK/media/movies/Late Stream (2025)"
-printf 'http://127.0.0.1:9/late-stream.mkv\n' > "$WORK/media/movies/Late Stream (2025)/Late Stream (2025).strm"
+printf 'http://127.0.0.1:9/late-stream.mkv\n' >"$WORK/media/movies/Late Stream (2025)/Late Stream (2025).strm"
 curl -sf -X POST "$BASE/Inventory/Columns?level=Video" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
     -d '["name","container","size","duration","sizePerHour","videoCodec"]' >/dev/null || refused "Inventory/Columns?level=Video"
 curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
 printf 'waiting for the new films'
 i=0
-until [ "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&limit=100' \
-    | field "(lambda d: '%s/%s' % (d['TotalCount'], [bool(r['Values']['videoCodec']) for r in d['Rows'] if r['Values']['name'] in ('Disc Rip (2001)', 'Late Arrival 10 (2025)', 'Late Arrival 11 (2025)', 'Late Cut (2025)')]))(json.load(sys.stdin))")" = "13/[True, True, True, True]" ]; do
+until [ "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&limit=100' |
+    field "(lambda d: '%s/%s' % (d['TotalCount'], [bool(r['Values']['videoCodec']) for r in d['Rows'] if r['Values']['name'] in ('Disc Rip (2001)', 'Late Arrival 10 (2025)', 'Late Arrival 11 (2025)', 'Late Cut (2025)')]))(json.load(sys.stdin))")" = "13/[True, True, True, True]" ]; do
     i=$((i + 1))
-    [ "$i" -gt 40 ] && { echo; echo "the new films never arrived" >&2; exit 1; }
+    [ "$i" -gt 40 ] && {
+        echo
+        echo "the new films never arrived" >&2
+        exit 1
+    }
     [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
     printf '.'
@@ -2335,12 +2381,12 @@ check "a container is the one name the file goes by, out of the six ffprobe has 
 check "and an m4v keeps its own name, which is not among them" \
     "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&search=Late%20Arrival' | named 'Late Arrival 11 (2025)' container)" "m4v"
 check "names sort by the number in them, so 2 comes ahead of 10" \
-    "$(api 'Inventory/Items?mediaType=Movie&search=Late%20Arrival&sortBy=name' \
-        | field "','.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")" \
+    "$(api 'Inventory/Items?mediaType=Movie&search=Late%20Arrival&sortBy=name' |
+        field "','.join(r['Values']['name'] for r in json.load(sys.stdin)['Rows'])")" \
     "Late Arrival 2 (2025),Late Arrival 10 (2025),Late Arrival 11 (2025)"
 check "a disc folder weighs every file of the disc, not the one jellyfin probed nor the extras beside it, and takes no rate from a runtime that is not theirs" \
-    "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&search=Disc%20Rip' \
-        | field "(lambda v: '%s/%s/%s' % (v['size'], v['duration'] is not None, v['sizePerHour']))(json.load(sys.stdin)['Rows'][0]['Values'])")" \
+    "$(api 'Inventory/Items?mediaType=Movie&columnLevel=Video&search=Disc%20Rip' |
+        field "(lambda v: '%s/%s/%s' % (v['size'], v['duration'] is not None, v['sizePerHour']))(json.load(sys.stdin)['Rows'][0]['Values'])")" \
     "$(find "$WORK/media/movies/Disc Rip (2001)/VIDEO_TS" -type f -exec cat {} + | wc -c | tr -d ' ')/True/None"
 rm -rf "$WORK/media/movies/Late Arrival 2 (2025)" "$WORK/media/movies/Late Arrival 10 (2025)" \
     "$WORK/media/movies/Late Arrival 11 (2025)" "$WORK/media/movies/Disc Rip (2001)" "$WORK/media/movies/Late Cut (2025)" \
@@ -2358,7 +2404,7 @@ check "and one taken away leaves it again" \
 
 mkdir -p "$WORK/media/copies/Night Signal (2023)"
 # A scan by 12.0 drops the id an edit gave the copy once it is merged, but not one its folder holds.
-printf '<movie><tmdbid>1003</tmdbid></movie>\n' > "$WORK/media/copies/Night Signal (2023)/movie.nfo"
+printf '<movie><tmdbid>1003</tmdbid></movie>\n' >"$WORK/media/copies/Night Signal (2023)/movie.nfo"
 cp "$WORK/media/movies/Night Signal (2023)/Night Signal (2023).mkv" "$WORK/media/copies/Night Signal (2023)/Night Signal (2023) - 4K.mkv"
 settled
 curl -sf --max-time 600 -X POST "$BASE/Library/VirtualFolders?name=Copies&collectionType=movies&paths=/media/copies&refreshLibrary=false" \
@@ -2383,10 +2429,10 @@ until [ "$(nights)" = "Night Signal (2023)=1,Night Signal (2023)=1" ] || [ "$i" 
     sleep 1
 done
 check "the same film in a second library is a duplicate of the first" "$(nights)" "Night Signal (2023)=1,Night Signal (2023)=1"
-curl -sf -X POST "$BASE/Videos/MergeVersions?ids=$(api 'Inventory/Items?mediaType=Movie&search=Night%20Signal' \
-    | field "','.join(r['Id'] for r in json.load(sys.stdin)['Rows'])")" \
+curl -sf -X POST "$BASE/Videos/MergeVersions?ids=$(api 'Inventory/Items?mediaType=Movie&search=Night%20Signal' |
+    field "','.join(r['Id'] for r in json.load(sys.stdin)['Rows'])")" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Videos/MergeVersions"
-TWICE=$(($(wc -c < "$WORK/media/movies/Night Signal (2023)/Night Signal (2023).mkv") * 2))
+TWICE=$(($(wc -c <"$WORK/media/movies/Night Signal (2023)/Night Signal (2023).mkv") * 2))
 i=0
 until [ "$(api 'Inventory/Items?mediaType=Movie&search=Night%20Signal' | field "json.load(sys.stdin)['TotalSize']")" = "$TWICE" ] || [ "$i" -gt 15 ]; do
     i=$((i + 1))
@@ -2416,11 +2462,15 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=Video" -H "Authorization: MediaB
 curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
 printf 'waiting for the new shows'
 i=0
-until [ "$(api 'Inventory/Items?mediaType=Series&columnLevel=Video&limit=1000' \
-    | field "(lambda d: '%s/%s' % (d['TotalCount'], [r['Values']['children'] for r in d['Rows'] if r['Values']['name'] in ('Long Run Again', 'Twin Cut')]))(json.load(sys.stdin))")" = "5/[2, 1]" ] \
-   && [ "$(api 'Inventory/Items?mediaType=Series&level=Version&columnLevel=Video&search=Twin&limit=1000' | field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values']['videoCodec']])")" = 2 ]; do
+until [ "$(api 'Inventory/Items?mediaType=Series&columnLevel=Video&limit=1000' |
+    field "(lambda d: '%s/%s' % (d['TotalCount'], [r['Values']['children'] for r in d['Rows'] if r['Values']['name'] in ('Long Run Again', 'Twin Cut')]))(json.load(sys.stdin))")" = "5/[2, 1]" ] &&
+    [ "$(api 'Inventory/Items?mediaType=Series&level=Version&columnLevel=Video&search=Twin&limit=1000' | field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values']['videoCodec']])")" = 2 ]; do
     i=$((i + 1))
-    [ "$i" -gt 40 ] && { echo; echo "the new shows never arrived" >&2; exit 1; }
+    [ "$i" -gt 40 ] && {
+        echo
+        echo "the new shows never arrived" >&2
+        exit 1
+    }
     [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
     printf '.'
@@ -2432,12 +2482,12 @@ check "a tab of shows with an episode in two files has a level for the files" \
     "Series,Season,Episode,Version"
 TWIN=$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&limit=1000' | field "[r for r in json.load(sys.stdin)['Rows'] if r['Values']['name'] == 'Twin Cut S01E01'][0]['Id']")
 check "the episode opens to its files and holds the resolution they differ in mixed, and so do its season and its show, which hold nothing else" \
-    "$(api 'Inventory/Items?mediaType=Series&search=Twin&columnLevel=Video&limit=1000' \
-        | field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['resolution']) for r in json.load(sys.stdin)['Rows'] if r['Expandable'])")" \
+    "$(api 'Inventory/Items?mediaType=Series&search=Twin&columnLevel=Video&limit=1000' |
+        field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['resolution']) for r in json.load(sys.stdin)['Rows'] if r['Expandable'])")" \
     "Season 1:Mixed|Twin Cut:Mixed|Twin Cut S01E01:Mixed"
 check "and the lowest quality of its files with a plus, which its season and its show take on" \
-    "$(api 'Inventory/Items?mediaType=Series&search=Twin&columnLevel=Video&limit=1000' \
-        | field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['quality']) for r in json.load(sys.stdin)['Rows'] if r['Expandable'])")" \
+    "$(api 'Inventory/Items?mediaType=Series&search=Twin&columnLevel=Video&limit=1000' |
+        field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['quality']) for r in json.load(sys.stdin)['Rows'] if r['Expandable'])")" \
     "Season 1:360p+|Twin Cut:360p+|Twin Cut S01E01:360p+"
 check "a season and a show take on the size per hour and the bitrate an episode holds mixed" \
     "$(api "Inventory/Items?mediaType=Series&search=Twin&filters=$(filtered '[{"column":"sizePerHour","op":"empty"}]')" | field "json.load(sys.stdin)['TotalCount']")/$(api \
@@ -2455,8 +2505,8 @@ settled
 check "and a film grouped with its copy in another library stays one title after the next scan" \
     "$(nights | tr ',' '\n' | sort -u)" "Night Signal (2023)=0"
 seasons() {
-    api "Inventory/Items?mediaType=Series&level=$1&columnLevel=Video&limit=1000" \
-        | field "','.join(sorted('%s %s=%s' % (r['Values']['series'] or '', r['Values']['name'], r['Values']['duplicates']) for r in json.load(sys.stdin)['Rows']))"
+    api "Inventory/Items?mediaType=Series&level=$1&columnLevel=Video&limit=1000" |
+        field "','.join(sorted('%s %s=%s' % (r['Values']['series'] or '', r['Values']['name'], r['Values']['duplicates']) for r in json.load(sys.stdin)['Rows']))"
 }
 check "a show kept twice without an id counts no duplicate, while its episodes are still held against the others of the same show" \
     "$(twins Series)|$(seasons Episode | tr ',' '\n' | cut -d= -f2 | sort -u)" "Harbour Lights=None,Long Run=None,Long Run Again=None,Patchy=None,Twin Cut=None|0"
@@ -2495,10 +2545,14 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=Video" -H "Authorization: MediaB
 curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
 printf 'waiting for the new shows'
 i=0
-until [ "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&limit=1000' \
-    | field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values']['name'].startswith(('Field Order', 'Overnight Feed')) and r['Values']['quality']])")" = 6 ]; do
+until [ "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&limit=1000' |
+    field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values']['name'].startswith(('Field Order', 'Overnight Feed')) and r['Values']['quality']])")" = 6 ]; do
     i=$((i + 1))
-    [ "$i" -gt 40 ] && { echo; echo "the new shows never arrived" >&2; exit 1; }
+    [ "$i" -gt 40 ] && {
+        echo
+        echo "the new shows never arrived" >&2
+        exit 1
+    }
     [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
     printf '.'
@@ -2507,17 +2561,17 @@ done
 echo
 FIELD=$(api 'Inventory/Items?mediaType=Series&limit=1000' | identify 'Field Order')
 check "an interlaced episode is in an interlaced class, which its season and its show take as the lowest over a progressive one as high" \
-    "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&limit=1000' \
-        | field "'|'.join(sorted('%s:%s' % (r['Values']['name'], r['Values']['quality']) for r in json.load(sys.stdin)['Rows'] if r['Values']['name'].startswith('Field Order')))")|$(api \
-        "Inventory/Items?mediaType=Series&level=Season&parentIds=$FIELD&columnLevel=Video" | named 'Season 1' quality)|$(api \
-        'Inventory/Items?mediaType=Series&columnLevel=Video&limit=1000' | named 'Field Order' quality)" \
+    "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&limit=1000' |
+        field "'|'.join(sorted('%s:%s' % (r['Values']['name'], r['Values']['quality']) for r in json.load(sys.stdin)['Rows'] if r['Values']['name'].startswith('Field Order')))")|$(api \
+            "Inventory/Items?mediaType=Series&level=Season&parentIds=$FIELD&columnLevel=Video" | named 'Season 1' quality)|$(api \
+            'Inventory/Items?mediaType=Series&columnLevel=Video&limit=1000' | named 'Field Order' quality)" \
     "Field Order S01E01:1080p|Field Order S01E02:1080i|Field Order S01E03:1080p|Field Order S01E04:1080p|Field Order S01E05:1080p|1080i+|1080i+"
 DOLBY=$(filtered '[{"column":"videoRange","op":"contains","value":"dolby vision"}]')
 check "a range is named the way people know it, and a filter and an export take that name" \
-    "$(api "Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&filters=$DOLBY" \
-        | field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['videoRange']) for r in json.load(sys.stdin)['Rows'])")|$(curl -sf \
-        "$BASE/Inventory/Export?mediaType=Series&level=Episode&columnLevel=Video&format=csv&filters=$DOLBY" \
-        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | python3 -c "
+    "$(api "Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&filters=$DOLBY" |
+        field "'|'.join('%s:%s' % (r['Values']['name'], r['Values']['videoRange']) for r in json.load(sys.stdin)['Rows'])")|$(curl -sf \
+            "$BASE/Inventory/Export?mediaType=Series&level=Episode&columnLevel=Video&format=csv&filters=$DOLBY" \
+            -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | python3 -c "
 import csv, io, sys
 rows = list(csv.reader(io.StringIO(sys.stdin.buffer.read().decode('utf-8-sig'))))
 print('|'.join(r[rows[0].index('HDR')] for r in rows[1:]))")" \
@@ -2545,13 +2599,13 @@ cp "$WORK/media/shows/Harbour Lights (2022)/Season 01/Harbour Lights S01E01.mkv"
 cp "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" "$WORK/media/musicvideos/Signal Song/Signal Song - 360p.mkv"
 cp "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" "$WORK/media/musicvideos/Echo Song.mkv"
 for clip in "Signal Song/Signal Song - 1080p" "Signal Song/Signal Song - 360p" "Echo Song"; do
-    printf '<musicvideo><artist>Test Band</artist><imdbid>tt0000777</imdbid></musicvideo>\n' > "$WORK/media/musicvideos/$clip.nfo"
+    printf '<musicvideo><artist>Test Band</artist><imdbid>tt0000777</imdbid></musicvideo>\n' >"$WORK/media/musicvideos/$clip.nfo"
 done
 cp "$WORK/media/shows/Harbour Lights (2022)/Season 01/Harbour Lights S01E01.mkv" "$WORK/media/photos/Harbour Walk.mkv"
 cp "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" "$WORK/media/photos/Quay Walk.mkv"
 mkdir -p "$WORK/media/movies/Radio Play (2003)"
 cp "$WORK/media/spare/Radio Play (2003).mkv" "$WORK/media/movies/Radio Play (2003)/"
-printf '1\n00:00:00,000 --> 00:00:02,000\nHello\n\n' > "$WORK/media/movies/Radio Play (2003)/Radio Play (2003).en.srt"
+printf '1\n00:00:00,000 --> 00:00:02,000\nHello\n\n' >"$WORK/media/movies/Radio Play (2003)/Radio Play (2003).en.srt"
 settled
 curl -sf --max-time 600 -X POST "$BASE/Library/VirtualFolders?name=Music%20videos&collectionType=musicvideos&paths=/media/musicvideos&refreshLibrary=false" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" -d "$OFFLINE" >/dev/null || refused "Library/VirtualFolders?name=Music videos"
@@ -2560,8 +2614,8 @@ curl -sf -X POST "$BASE/Inventory/Columns?level=Photo" -H "Authorization: MediaB
     -d '["name","videoCodec","audioCodec"]' >/dev/null || refused "Inventory/Columns?level=Photo"
 probed() { api "Inventory/Items?mediaType=$1&columnLevel=Photo&limit=1000${3:-}" | field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values'].get('$2')])"; }
 i=0
-until [ "$(probed MusicVideo videoCodec '&level=Version')/$(probed Video videoCodec)/$(probed Movie audioCodec '&search=Radio%20Play')" = "3/2/1" ] \
-    || [ "$i" -gt 40 ]; do
+until [ "$(probed MusicVideo videoCodec '&level=Version')/$(probed Video videoCodec)/$(probed Movie audioCodec '&search=Radio%20Play')" = "3/2/1" ] ||
+    [ "$i" -gt 40 ]; do
     i=$((i + 1))
     [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
         -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
@@ -2577,20 +2631,20 @@ until [ "$(twins Video)" = "Harbour Walk=1,Quay Walk=1" ] || [ "$i" -gt 15 ]; do
 done
 OFFERS=$(api 'Inventory/Schema' | field "json.dumps({c['Key']: c['MediaTypes'] for c in json.load(sys.stdin)['Columns']})")
 EVERY=$(api 'Inventory/Schema' | field "json.dumps([c['Key'] for c in json.load(sys.stdin)['Columns']])")
-SEEN=$(api 'Inventory/Schema' | field "'\n'.join(t['MediaType'] + ' ' + l['Level'] for t in json.load(sys.stdin)['MediaTypes'] for l in t['Levels'])" \
-    | while read -r type level; do
+SEEN=$(api 'Inventory/Schema' | field "'\n'.join(t['MediaType'] + ' ' + l['Level'] for t in json.load(sys.stdin)['MediaTypes'] for l in t['Levels'])" |
+    while read -r type level; do
         curl -sf -X POST "$BASE/Inventory/Columns?level=$level" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
             -d "$EVERY" >/dev/null || refused "Inventory/Columns?level=$level"
         printf '%s ' "$type"
-        api "Inventory/Items?mediaType=$type&level=$level&limit=10000" \
-            | field "' '.join(sorted({'$level.' + k for r in json.load(sys.stdin)['Rows'] for k, v in r['Values'].items() if v is not None and '$type' not in $OFFERS[k]})) or '-'"
+        api "Inventory/Items?mediaType=$type&level=$level&limit=10000" |
+            field "' '.join(sorted({'$level.' + k for r in json.load(sys.stdin)['Rows'] for k, v in r['Values'].items() if v is not None and '$type' not in ${OFFERS}[k]})) or '-'"
     done)
 check "no column has a value in a tab that does not offer it" \
     "$(printf '%s\n' "$SEEN" | cut -d' ' -f1 | uniq | paste -sd, -)/$(printf '%s\n' "$SEEN" | grep -v ' -$' | cut -d' ' -f2- | paste -sd' ' - | sed 's/^$/none/')" \
     "Movie,Series,MusicAlbum,MusicVideo,Video,Book,AudioBook,Photo/none"
 check "a version a search finds names no item, since it is named after its own" \
-    "$(api 'Inventory/Items?mediaType=MusicVideo&search=Signal&limit=1000' \
-        | field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")" \
+    "$(api 'Inventory/Items?mediaType=MusicVideo&search=Signal&limit=1000' |
+        field "','.join(sorted('%s=%s' % (r['Values']['name'], r.get('Within')) for r in json.load(sys.stdin)['Rows']))")" \
     "Signal Song - 1080p=None,Signal Song - 1080p=None,Signal Song - 360p=None"
 check "a film without a picture still counts its subtitles" \
     "$(api 'Inventory/Items?mediaType=Movie&search=Radio%20Play' | field "(lambda v: '%s/%s' % (v['subtitleTracks'], v['subtitleLanguages']))(json.load(sys.stdin)['Rows'][0]['Values'])")" "1/eng"
@@ -2614,7 +2668,10 @@ i=0
 until curl -sf --max-time 10 "$BASE/Inventory/Schema" \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1; do
     i=$((i + 1))
-    [ "$i" -gt 90 ] && { echo "server did not come back" >&2; exit 1; }
+    [ "$i" -gt 90 ] && {
+        echo "server did not come back" >&2
+        exit 1
+    }
     sleep 2
 done
 check "a stored column selection survives a restart" \

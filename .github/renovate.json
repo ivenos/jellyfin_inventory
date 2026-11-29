@@ -11,6 +11,7 @@
   "platformAutomerge": false,
   "automergeStrategy": "squash",
   "rebaseWhen": "behind-base-branch",
+  "osvVulnerabilityAlerts": true,
   "postUpgradeTasks": {
     "commands": ["sh .github/scripts/changelog.sh dependency"],
     "dataFileTemplate": "{{{depName}}}\t{{#if (equals datasource 'docker')}}{{{currentValue}}}{{else}}{{#if currentVersion}}{{{currentVersion}}}{{else}}{{{currentValue}}}{{/if}}{{/if}}\t{{#if (equals datasource 'docker')}}{{{newValue}}}{{else}}{{#if newVersion}}{{{newVersion}}}{{else}}{{{newValue}}}{{/if}}{{/if}}\n",
@@ -19,13 +20,13 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^test/run\\.sh$/", "/^\\.github/scripts/screenshots\\.sh$/"],
+      "managerFilePatterns": ["/^tests/run\\.sh$/", "/^\\.github/scripts/screenshots\\.sh$/"],
       "matchStrings": ["_IMAGE=\"\\$\\{\\w+:-(?<depName>node|mcr\\.microsoft\\.com/playwright):(?<currentValue>[^}]+)\\}\""],
       "datasourceTemplate": "docker"
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^test/run\\.sh$/"],
+      "managerFilePatterns": ["/^tests/run\\.sh$/"],
       "matchStrings": ["JSDOM_VERSION=\"\\$\\{JSDOM_VERSION:-(?<currentValue>[^}]+)\\}\""],
       "depNameTemplate": "jsdom",
       "datasourceTemplate": "npm"
@@ -41,12 +42,12 @@
     },
     {
       "description": "Test tools reach no user, so they get no changelog line.",
-      "matchFileNames": ["test/**", "tests/**"],
+      "matchFileNames": ["tests/**"],
       "commitMessagePrefix": "ci:",
       "postUpgradeTasks": { "commands": [] }
     },
     {
-      "matchDepTypes": ["devDependencies"],
+      "matchDepTypes": ["devDependencies", "dependency-groups", "dev-dependencies"],
       "commitMessagePrefix": "ci:",
       "postUpgradeTasks": { "commands": [] }
     },
@@ -73,9 +74,9 @@
       "automerge": true
     },
     {
-      "description": "Runs on releases only, so no pull request check covers it.",
-      "matchPackageNames": ["actions/upload-artifact"],
-      "groupName": "release action",
+      "description": "Only a release runs these actions, so a broken bump shows up too late.",
+      "matchPackageNames": ["actions/attest", "actions/upload-artifact", "peter-evans/dockerhub-description", "softprops/action-gh-release"],
+      "groupName": "release actions",
       "automerge": false
     },
     {

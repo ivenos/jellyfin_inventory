@@ -1,0 +1,26 @@
+name: Workflows
+
+on:
+  pull_request:
+    paths: [".github/workflows/**"]
+  push:
+    branches: [main]
+    paths: [".github/workflows/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Lint the workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          # actionlint 1.7.12 doesn't know the ubuntu-26.04-arm runner, and docker/metadata-action's tag lists are split on purpose.
+          args: -ignore ubuntu-26.04-arm -ignore SC2046

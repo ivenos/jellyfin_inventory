@@ -35,7 +35,9 @@ chapter = f"""<?xml version="1.0" encoding="utf-8"?>
 
 with zipfile.ZipFile(path, "w") as book:
     # The mimetype entry has to be first and stored uncompressed.
-    book.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", zipfile.ZIP_STORED)
+    book.writestr(
+        zipfile.ZipInfo("mimetype"), "application/epub+zip", zipfile.ZIP_STORED
+    )
     book.writestr("META-INF/container.xml", container)
     book.writestr("content.opf", opf)
     book.writestr("c1.xhtml", chapter)

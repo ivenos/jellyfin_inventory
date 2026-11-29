@@ -19,26 +19,40 @@ if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", args.version):
 root = pathlib.Path(args.root)
 package = json.loads((root / "manifest.json").read_text(encoding="utf-8"))[0]
 
-abi = re.search(r'^targetAbi:\s*"(\d+\.\d+\.\d+\.\d+)"', (root / "build.yaml").read_text(encoding="utf-8"), re.M)
+abi = re.search(
+    r'^targetAbi:\s*"(\d+\.\d+\.\d+\.\d+)"',
+    (root / "build.yaml").read_text(encoding="utf-8"),
+    re.M,
+)
 if not abi:
     raise SystemExit("build.yaml carries no targetAbi of four numbers in quotes")
 
 # Without this file Jellyfin dates an unpacked plugin to the server's own version, and deletes
 # every later release as if it were the older copy.
-pathlib.Path(args.out).write_text(json.dumps({
-    "guid": package["guid"],
-    "name": package["name"],
-    "description": package["description"],
-    "overview": package["overview"],
-    "owner": package["owner"],
-    "category": package["category"],
-    "imagePath": package["imageUrl"].rsplit("/", 1)[-1],
-    "version": args.version,
-    "targetAbi": abi.group(1),
-    "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "changelog": "",
-    "status": "Active",
-    "autoUpdate": True,
-    "assemblies": [],
-}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+pathlib.Path(args.out).write_text(
+    json.dumps(
+        {
+            "guid": package["guid"],
+            "name": package["name"],
+            "description": package["description"],
+            "overview": package["overview"],
+            "owner": package["owner"],
+            "category": package["category"],
+            "imagePath": package["imageUrl"].rsplit("/", 1)[-1],
+            "version": args.version,
+            "targetAbi": abi.group(1),
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            ),
+            "changelog": "",
+            "status": "Active",
+            "autoUpdate": True,
+            "assemblies": [],
+        },
+        indent=2,
+        ensure_ascii=False,
+    )
+    + "\n",
+    encoding="utf-8",
+)
 print(f"{args.out} describes {package['name']} {args.version} for abi {abi.group(1)}")

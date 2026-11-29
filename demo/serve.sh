@@ -6,18 +6,25 @@ set -eu
 PORT="${PORT:-8095}"
 CONTAINER="${CONTAINER:-jellyfin_inventory-demo-$PORT}"
 WORK="${INVENTORY_DEMO_DIR:-$HOME/.cache/jellyfin_inventory-demo-$PORT}"
-ROOT="${ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
-IMAGE="${JELLYFIN_IMAGE:-jellyfin/jellyfin:$(python3 "$ROOT/test/versions.py" --root "$ROOT" | tail -n 1)}"
+ROOT="${ROOT:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}"
+IMAGE="${JELLYFIN_IMAGE:-jellyfin/jellyfin:$(python3 "$ROOT/tests/versions.py" --root "$ROOT" | tail -n 1)}"
 # Taken from the test run, so the versions stay in one place.
-SDK_IMAGE="${SDK_IMAGE:-$(sed -n 's/^SDK_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/test/run.sh")}"
-case "$IMAGE" in *:) echo "test/versions.py named no Jellyfin release" >&2; exit 1 ;; esac
-: "${SDK_IMAGE:?could not be read out of test/run.sh}"
+SDK_IMAGE="${SDK_IMAGE:-$(sed -n 's/^SDK_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/tests/run.sh")}"
+case "$IMAGE" in *:)
+    echo "tests/versions.py named no Jellyfin release" >&2
+    exit 1
+    ;;
+esac
+: "${SDK_IMAGE:?could not be read out of tests/run.sh}"
 BUILD=1
 
 for arg in "$@"; do
     case "$arg" in
-        --no-build) BUILD=0 ;;
-        *) echo "usage: $0 [--no-build]" >&2; exit 2 ;;
+    --no-build) BUILD=0 ;;
+    *)
+        echo "usage: $0 [--no-build]" >&2
+        exit 2
+        ;;
     esac
 done
 
@@ -31,7 +38,10 @@ if [ "$BUILD" = 1 ]; then
 fi
 
 DLL="$ROOT/Jellyfin.Plugin.Inventory/bin/Release/net10.0/Jellyfin.Plugin.Inventory.dll"
-[ -f "$DLL" ] || { echo "no plugin build at $DLL" >&2; exit 1; }
+[ -f "$DLL" ] || {
+    echo "no plugin build at $DLL" >&2
+    exit 1
+}
 
 echo "== library =="
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
@@ -50,5 +60,9 @@ docker run -d --name "$CONTAINER" --security-opt label=disable --user "$(id -u):
     -v "$WORK/probe:/probe:ro" -v "$WORK/config:/config" -v "$WORK/cache:/cache" -v "$WORK/media:/media:ro" \
     "$IMAGE" >/dev/null
 BASE="http://localhost:$PORT"
-TOKEN=$(python3 "$ROOT/demo/setup.py" "$BASE" "$WORK") || { docker logs "$CONTAINER" 2>&1 | tail -20 >&2; exit 1; }
+# shellcheck disable=SC2034 # read by the shell that sources this file
+TOKEN=$(python3 "$ROOT/demo/setup.py" "$BASE" "$WORK") || {
+    docker logs "$CONTAINER" 2>&1 | tail -20 >&2
+    exit 1
+}
 echo "The sample library is at $BASE (admin / inventoryshots), in the container $CONTAINER"

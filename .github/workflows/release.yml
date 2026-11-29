@@ -13,16 +13,25 @@ on:
     types: [released]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   VERSION: ${{ inputs.version || github.ref_name }}
 
 jobs:
-  build:
+  test:
+    if: github.event_name != 'release'
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     concurrency:
       group: release-build-${{ github.ref }}
     steps:
@@ -38,7 +47,6 @@ jobs:
             echo "$VERSION does not name a three part version of digits" >&2
             exit 1
           }
-          echo "TAG=v$version" >> "$GITHUB_ENV"
           echo "PLUGIN_VERSION=$version.0" >> "$GITHUB_ENV"
 
       - name: Stamp the changelog and tag the commit
@@ -51,59 +59,45 @@ jobs:
           sh .github/scripts/changelog.sh release "$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: release $VERSION" CHANGELOG.md
+          git diff --quiet CHANGELOG.md || git commit -m "chore: release $VERSION" CHANGELOG.md
           git tag -a "v$VERSION" -m "v$VERSION"
 
-      - name: Build
+      - name: Write the release notes
+        run: sh .github/scripts/changelog.sh notes "${VERSION#v}" > "$RUNNER_TEMP/notes.md"
+
+      - name: Build the plugin archive
         run: |
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
             dotnet build -c Release --nologo \
             -p:Version="$PLUGIN_VERSION" -p:AssemblyVersion="$PLUGIN_VERSION" -p:FileVersion="$PLUGIN_VERSION"
-
-      - name: Package
-        run: |
           python3 .github/scripts/make-meta.py --version "$PLUGIN_VERSION" --out meta.json
           # Without -MM zip only fails where nothing at all matched, not where one name did not.
           zip -MM -j "inventory_$PLUGIN_VERSION.zip" meta.json Jellyfin.Plugin.Inventory/bin/Release/net10.0/Jellyfin.Plugin.Inventory.dll .github/assets/thumb.png
+
+      - name: Attest the build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: inventory_${{ env.PLUGIN_VERSION }}.zip
 
       - name: Push the commit and the tag
         if: github.event_name == 'workflow_dispatch'
         run: git push --atomic origin HEAD:main "v$VERSION"
 
-      # A release created in the web interface is published as it tags, stays published and keeps its notes.
       - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          asset="inventory_$PLUGIN_VERSION.zip"
-          notes="$RUNNER_TEMP/notes.md"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # Outside the condition, so a failed query still stops the step.
-            draft=$(gh release view "$TAG" --json isDraft -q .isDraft)
-            assets=$(gh release view "$TAG" --json assets -q '.assets[].name')
-            [ "$draft" = "true" ] || [ "$draft" = "false" ] || {
-              echo "could not read whether $TAG is still a draft" >&2
-              exit 1
-            }
-            if [ "$draft" = "false" ] && printf '%s\n' "$assets" | grep -qFx "$asset"; then
-              echo "$TAG is published and already carries $asset" >&2
-              exit 1
-            fi
-            if [ "$draft" = "true" ]; then
-              sh .github/scripts/changelog.sh notes "${TAG#v}" > "$notes"
-              gh release edit "$TAG" --notes-file "$notes"
-            fi
-            gh release upload "$TAG" "$asset" --clobber
-          else
-            sh .github/scripts/changelog.sh notes "${TAG#v}" > "$notes"
-            gh release create "$TAG" "$asset" --draft --title "$TAG" --notes-file "$notes"
-          fi
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
+          body_path: ${{ runner.temp }}/notes.md
+          files: inventory_${{ env.PLUGIN_VERSION }}.zip
+          draft: true
 
   manifest:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
+    permissions:
+      contents: write
     concurrency:
       group: release-manifest-${{ github.ref }}
     steps:
@@ -125,12 +119,7 @@ jobs:
           }
           version="${TAG#v}.0"
           url="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/inventory_$version.zip"
-          # The tag push may still be building the archive, started by the same click.
-          for attempt in $(seq 1 70); do
-            curl -fsSL --max-time 60 "$url" -o package.zip && break
-            [ "$attempt" = 70 ] && { echo "no archive at $url" >&2; exit 1; }
-            sleep 30
-          done
+          curl -fsSL --retry 5 --retry-all-errors --max-time 60 "$url" -o package.zip
           # From the tag, not main: main may already carry the abi of the next Jellyfin.
           abi=$(git show "$TAG:build.yaml" | sed -n 's|^targetAbi:[[:space:]]*"\(.*\)"|\1|p')
           checksum=$(md5sum package.zip | cut -d' ' -f1)

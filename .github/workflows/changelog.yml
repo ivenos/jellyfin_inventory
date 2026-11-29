@@ -1,0 +1,23 @@
+name: Changelog
+
+on:
+  pull_request:
+    paths: [CHANGELOG.md, .github/scripts/changelog.sh, .github/workflows/changelog.yml]
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md, .github/scripts/changelog.sh, .github/workflows/changelog.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the format of CHANGELOG.md
+        run: sh .github/scripts/changelog.sh check

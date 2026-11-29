@@ -1,24 +1,20 @@
 # Changelog
 
-All notable changes to this project are documented in this file, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-11-20
-
-### Breaking changes
-
-- Filters on the HDR column need its new names, such as Dolby Vision (HDR10).
-
 ### Added
 
-- The page address keeps the tab, search, filters and sort order (#15).
-- A Duplicates column counts titles kept more than once.
-- Films, episodes, music videos and videos in several versions open to them.
-- A Versions level lists every file on its own.
+- The plugin archive of each release carries a signed record of its build.
+
+## [1.4.0] - 2026-11-20
 
 ### Changed
 
+- **Breaking:** Filters on the HDR column need its new names, such as Dolby Vision (HDR10).
 - Each tab only offers the columns it can fill (#19).
 - An item in several versions shows Mixed where they differ.
 - Quality shows the lowest with a plus, such as 720p+, instead of Mixed.
@@ -48,25 +44,25 @@ All notable changes to this project are documented in this file, in the format o
 - A failed reload showed its error below a table still full of rows.
 - Screen readers read out the arrow of each dropdown.
 
+### Added
+
+- The page address keeps the tab, search, filters and sort order (#15).
+- A Duplicates column counts titles kept more than once.
+- Films, episodes, music videos and videos in several versions open to them.
+- A Versions level lists every file on its own.
+
 ## [1.3.0] - 2026-11-01
+
+### Changed
+
+- The buttons above and below the table are small icons, and CSV and ODS share one export button.
 
 ### Added
 
 - Pick rows and add them to a collection or playlist, or take them out again (#13).
 - Collections and Playlists columns.
 
-### Changed
-
-- The buttons above and below the table are small icons, and CSV and ODS share one export button.
-
 ## [1.2.0] - 2026-10-25
-
-### Added
-
-- A Genres column (#12).
-- Artists, Authors and Narrators columns, with the artists shown for albums and tracks by default.
-- An audiobook kept in several files is one row that opens to its files.
-- Search also finds artists, authors and narrators.
 
 ### Changed
 
@@ -86,13 +82,14 @@ All notable changes to this project are documented in this file, in the format o
 - The page title sat lower than on Jellyfin's own dashboard pages.
 - In a narrow window the buttons wrapped one by one instead of together.
 
-## [1.1.0] - 2026-10-02
-
 ### Added
 
-- A Quality column, from 144p to 8K, that sorts and filters by class (#7).
-- `Schema` lists the quality classes in their order.
-- A failed export or column save shows a message of its own.
+- A Genres column (#12).
+- Artists, Authors and Narrators columns, with the artists shown for albums and tracks by default.
+- An audiobook kept in several files is one row that opens to its files.
+- Search also finds artists, authors and narrators.
+
+## [1.1.0] - 2026-10-02
 
 ### Changed
 
@@ -112,16 +109,19 @@ All notable changes to this project are documented in this file, in the format o
 - Quick changes to the rows per page or the expand level could be saved out of order.
 - The spacing was off in right-to-left languages.
 
-## [1.0.0] - 2026-09-17
-
 ### Added
 
-- Filters on any column, up to twenty at once.
-- An Inventory entry in the dashboard sidebar.
-- The Inventory logo above the table, linking to the project.
-- Tracks filed loose beside the albums are listed in the Music tab.
-- The plugin shows its logo in the catalog and on the plugins page.
-- `Schema` lists the filters each column takes.
+- A Quality column, from 144p to 8K, that sorts and filters by class (#7).
+- `Schema` lists the quality classes in their order.
+- A failed export or column save shows a message of its own.
+
+## [1.0.0] - 2026-09-17
+
+### Security
+
+- A name with a semicolon or a tab could start a formula in a spreadsheet.
+- An invented language code on an export caused an error and wasted memory.
+- A configuration saved with empty lists broke the plugin until the next restart.
 
 ### Changed
 
@@ -154,20 +154,16 @@ All notable changes to this project are documented in this file, in the format o
 - The API accepted `parentIds` with an invalid id in it.
 - The first load of a large table was slow.
 
-### Security
-
-- A name with a semicolon or a tab could start a formula in a spreadsheet.
-- An invented language code on an export caused an error and wasted memory.
-- A configuration saved with empty lists broke the plugin until the next restart.
-
-## [0.2.0] - 2026-09-10
-
 ### Added
 
-- Rows per page, from 50 to 10000, chosen in the footer and remembered.
-- Three columns for playback across all users: Plays, Last played and Fully played by.
-- The tab and the export show that they are loading.
-- `Schema` reports the language it answered in.
+- Filters on any column, up to twenty at once.
+- An Inventory entry in the dashboard sidebar.
+- The Inventory logo above the table, linking to the project.
+- Tracks filed loose beside the albums are listed in the Music tab.
+- The plugin shows its logo in the catalog and on the plugins page.
+- `Schema` lists the filters each column takes.
+
+## [0.2.0] - 2026-09-10
 
 ### Changed
 
@@ -187,6 +183,13 @@ All notable changes to this project are documented in this file, in the format o
 - A row with nothing below it lost its alignment and the keyboard focus.
 - Long paths were not shortened, and the footer did not wrap in a narrow window.
 - Screen readers did not announce a page change or which row a control opens.
+
+### Added
+
+- Rows per page, from 50 to 10000, chosen in the footer and remembered.
+- Three columns for playback across all users: Plays, Last played and Fully played by.
+- The tab and the export show that they are loading.
+- `Schema` reports the language it answered in.
 
 ## [0.1.0] - 2026-09-09
 

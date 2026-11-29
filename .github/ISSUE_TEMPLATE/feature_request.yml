@@ -2,6 +2,13 @@ name: Feature Request
 description: Suggest a new feature or improvement
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [decisions](https://github.com/ivenos/jellyfin_inventory/blob/main/docs/decisions/README.md) first. Reopening one needs a case it gets wrong.
+
+        Wait for the maintainer's go-ahead here before you open a pull request.
+
   - type: textarea
     id: problem
     attributes:
@@ -14,7 +21,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: How would you like it to work?
+      description: How would you like it to work? A column, filter or tab you have in mind helps.
     validations:
       required: true
 

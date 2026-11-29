@@ -30,22 +30,30 @@ for name, value, pattern in (
 path = pathlib.Path(args.manifest)
 packages = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 if not packages:
-    raise SystemExit(f"{path} is missing or empty; it holds the plugin metadata and is not generated")
+    raise SystemExit(
+        f"{path} is missing or empty; it holds the plugin metadata and is not generated"
+    )
 
 versions = packages[0].setdefault("versions", [])
 listed = next((v for v in versions if v.get("version") == args.version), None)
-timestamp = listed["timestamp"] if listed and listed.get("checksum", "").lower() == args.checksum.lower() else args.timestamp
+timestamp = (
+    listed["timestamp"]
+    if listed and listed.get("checksum", "").lower() == args.checksum.lower()
+    else args.timestamp
+)
 # A server only sees the versions whose targetAbi it satisfies.
 versions = [v for v in versions if v.get("version") != args.version]
-versions.append({
-    "version": args.version,
-    # Notes edited on GitHub come back with Windows line ends.
-    "changelog": args.changelog.replace("\r\n", "\n"),
-    "targetAbi": args.target_abi,
-    "sourceUrl": args.source_url,
-    "checksum": args.checksum,
-    "timestamp": timestamp,
-})
+versions.append(
+    {
+        "version": args.version,
+        # Notes edited on GitHub come back with Windows line ends.
+        "changelog": args.changelog.replace("\r\n", "\n"),
+        "targetAbi": args.target_abi,
+        "sourceUrl": args.source_url,
+        "checksum": args.checksum,
+        "timestamp": timestamp,
+    }
+)
 
 
 def order(entry):
@@ -56,5 +64,9 @@ def order(entry):
 versions.sort(key=order, reverse=True)
 packages[0]["versions"] = versions
 
-path.write_text(json.dumps(packages, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-print(f"manifest.json now lists {len(versions)} version(s), newest {versions[0]['version']}")
+path.write_text(
+    json.dumps(packages, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+)
+print(
+    f"manifest.json now lists {len(versions)} version(s), newest {versions[0]['version']}"
+)

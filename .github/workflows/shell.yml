@@ -1,0 +1,31 @@
+name: Shell
+
+on:
+  pull_request:
+    paths: ["**.sh", .editorconfig, .shellcheckrc, .github/workflows/shell.yml]
+  push:
+    branches: [main]
+    paths: ["**.sh", .editorconfig, .shellcheckrc, .github/workflows/shell.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Lint the scripts
+        uses: docker://koalaman/shellcheck-alpine:v0.11.0
+        with:
+          entrypoint: sh
+          args: -c "find . -name '*.sh' -not -path './.git/*' -exec shellcheck -S warning {} +"
+
+      - name: Check the formatting of the scripts
+        uses: docker://mvdan/shfmt:v3.14.1
+        with:
+          args: -d .
