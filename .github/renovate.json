@@ -8,6 +8,7 @@
   "commitMessageAction": "update",
   "minimumReleaseAge": "3 days",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "automerge": true,
   "platformAutomerge": false,
   "automergeStrategy": "squash",
   "rebaseWhen": "behind-base-branch",
@@ -20,8 +21,8 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^tests/run\\.sh$/", "/^\\.github/scripts/screenshots\\.sh$/"],
-      "matchStrings": ["_IMAGE=\"\\$\\{\\w+:-(?<depName>node|mcr\\.microsoft\\.com/playwright):(?<currentValue>[^}]+)\\}\""],
+      "managerFilePatterns": ["/^tests/run\\.sh$/"],
+      "matchStrings": ["_IMAGE=\"\\$\\{\\w+:-(?<depName>node):(?<currentValue>[^}]+)\\}\""],
       "datasourceTemplate": "docker"
     },
     {
@@ -34,6 +35,10 @@
   ],
   "packageRules": [
     {
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions",
       "commitMessagePrefix": "ci:",
@@ -44,34 +49,28 @@
       "description": "Test tools reach no user, so they get no changelog line.",
       "matchFileNames": ["tests/**"],
       "commitMessagePrefix": "ci:",
+      "automerge": true,
       "postUpgradeTasks": { "commands": [] }
     },
     {
       "matchDepTypes": ["devDependencies", "dependency-groups", "dev-dependencies"],
       "commitMessagePrefix": "ci:",
+      "automerge": true,
       "postUpgradeTasks": { "commands": [] }
     },
     {
       "matchManagers": ["nuget"],
       "groupName": "Analyzers",
       "commitMessagePrefix": "ci:",
+      "automerge": true,
       "postUpgradeTasks": { "commands": [] }
-    },
-    {
-      "matchManagers": ["nuget"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": true
     },
     {
       "matchManagers": ["custom.regex"],
       "groupName": "Test tooling",
       "commitMessagePrefix": "ci:",
+      "automerge": true,
       "postUpgradeTasks": { "commands": [] }
-    },
-    {
-      "matchManagers": ["custom.regex"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "automerge": true
     },
     {
       "description": "Only a release runs these actions, so a broken bump shows up too late.",
@@ -82,6 +81,10 @@
     {
       "matchPackageNames": ["Jellyfin.Controller", "Jellyfin.Model"],
       "enabled": false
+    },
+    {
+      "matchUpdateTypes": ["replacement"],
+      "automerge": false
     }
   ]
 }

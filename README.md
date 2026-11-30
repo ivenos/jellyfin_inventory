@@ -64,7 +64,6 @@ Manual install: unpack the [latest release](https://github.com/ivenos/jellyfin_i
 - Where quality differs, a row shows the lowest with a plus, such as 720p+.
 - HDR shows SDR, HDR10, HDR10+, HLG or Dolby Vision, with the layer Dolby Vision falls back on in brackets.
 - Duplicates counts other items of the tab with the same title.
-
 - Which tab offers which column, and how Duplicates matches, is in the [column reference](docs/columns.md).
 
 ## API

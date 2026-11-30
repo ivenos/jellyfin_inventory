@@ -4,9 +4,11 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-BROWSER_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.1-noble}"
+# The tags latest and noble have stood still since August 2024.
+BROWSER_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v$(curl -fsS https://registry.npmjs.org/-/package/playwright/dist-tags | sed -n 's/.*"latest":"\([0-9.]*\)".*/\1/p')-noble}"
 # The image carries the browsers but not the library, and the two have to be the same release.
 BROWSER_VERSION=$(printf '%s' "$BROWSER_IMAGE" | sed -n 's/.*:v\([0-9.]*\).*/\1/p')
+: "${BROWSER_VERSION:?no Playwright version in $BROWSER_IMAGE}"
 trap 'docker rm -f "${CONTAINER:-}" >/dev/null 2>&1 || true' EXIT
 trap 'exit 130' INT TERM
 PORT="${PORT:-8093}"

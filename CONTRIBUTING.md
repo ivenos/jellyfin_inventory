@@ -167,10 +167,10 @@ Fixed
 
 ### Decisions
 
-- Every decision is a row in [docs/decisions/README.md](docs/decisions/README.md). IDs count up from ADR-0001. The status is `proposed`, `accepted`, `rejected`, `deprecated` or `superseded by ADR-NNNN`, and the date is written as `2026-01-31`.
-- A decision with weighed options or consequences for the design also gets a file `NNNN-title-with-dashes.md` in the [MADR 4.0.0 minimal format](https://github.com/adr/madr/blob/4.0.0/template/adr-template-minimal.md), with `status` and `date` in the front matter. Its row links the file, with the file's title as link text.
+- Every decision is a row in [docs/decisions/README.md](docs/decisions/README.md). IDs count up from ADR-0001, and the date is written as `2026-01-31`.
+- A decision with weighed options or consequences for the design also gets a file `NNNN-title-with-dashes.md` in the [MADR 4.0.0 minimal format](https://github.com/adr/madr/blob/4.0.0/template/adr-template-minimal.md), with its `date` in the front matter. Its row links the file, with the file's title as link text.
 - A row that gets a file keeps its ID.
-- Decisions aren't rewritten. A change of course gets a new ID, and the old row becomes `superseded by ADR-NNNN`.
+- Decisions aren't rewritten. A change of course gets a new ID, and the old row reads `Replaced by ADR-NNNN. ~~old decision~~`.
 - A decision is discussed in its issue and lands with the pull request that implements it.
 - Source links the issue or pull request with its full URL.
 - `sh .github/scripts/decisions.sh` checks the table against the files.
@@ -189,6 +189,11 @@ Fixed
 ### Dependencies
 
 - Renovate opens the bumps and the fixes for known vulnerabilities. Dependabot stays off.
+- Renovate merges every update on its own once CI passes, except for these, which the maintainer merges:
+  - major updates, other than those of GitHub Actions and of tools that only build or test
+  - updates of the base image, other than patches
+  - updates of actions that only a release runs
+  - a package that replaces another
 - From the first release on, Renovate adds the bumps that reach users to the changelog under `Changed`, not GitHub Actions or test tools. The release adds the numbers of their pull requests. Other pull requests don't bump dependencies.
 - GitHub Actions and base images stay on version tags, not commit SHAs or digests.
 - A dependency that Renovate doesn't track goes into the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
