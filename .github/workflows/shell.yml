@@ -26,6 +26,6 @@ jobs:
           args: -c "find . -name '*.sh' -not -path './.git/*' -exec shellcheck -S warning {} +"
 
       - name: Check the formatting of the scripts
-        uses: docker://mvdan/shfmt:v3.14.1
+        uses: docker://mvdan/shfmt:v3.15.0
         with:
           args: -d .
