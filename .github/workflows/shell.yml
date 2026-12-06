@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
 
       - name: Lint the scripts
-        uses: docker://koalaman/shellcheck-alpine:v0.11.0
+        uses: docker://koalaman/shellcheck-alpine:v0.12.0
         with:
           entrypoint: sh
           args: -c "find . -name '*.sh' -not -path './.git/*' -exec shellcheck -S warning {} +"
