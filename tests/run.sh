@@ -2330,10 +2330,10 @@ curl -sf -X POST "$BASE/Items/$ALBUM_ID" -H "Authorization: MediaBrowser Token=\
     -d @"$WORK/album.json" >/dev/null || refused "Items/$ALBUM_ID"
 
 echo "== a growing library =="
-cp -r "$WORK/media/movies/Blue Harbour (2021)" "$WORK/media/movies/Late Arrival 2 (2025)"
+cp -R "$WORK/media/movies/Blue Harbour (2021)" "$WORK/media/movies/Late Arrival 2 (2025)"
 mv "$WORK/media/movies/Late Arrival 2 (2025)/Blue Harbour (2021).mkv" \
     "$WORK/media/movies/Late Arrival 2 (2025)/Late Arrival 2 (2025).mkv"
-cp -r "$WORK/media/spare/Late Arrival 10 (2025)" "$WORK/media/spare/Late Arrival 11 (2025)" "$WORK/media/spare/Disc Rip (2001)" "$WORK/media/movies/"
+cp -R "$WORK/media/spare/Late Arrival 10 (2025)" "$WORK/media/spare/Late Arrival 11 (2025)" "$WORK/media/spare/Disc Rip (2001)" "$WORK/media/movies/"
 mkdir -p "$WORK/media/movies/Late Cut (2025)"
 cp "$WORK/media/movies/Blue Harbour (2021)/Blue Harbour (2021).mkv" "$WORK/media/movies/Late Cut (2025)/Late Cut (2025) - 1080p.mkv"
 cp "$WORK/media/movies/Double Cut (2022)/Double Cut (2022).mkv" "$WORK/media/movies/Late Cut (2025)/Late Cut (2025) - 360p.mkv"
@@ -2453,7 +2453,7 @@ check "a third film with that id counts the two grouped ones as one" \
 edit "$TWO_CUTS" '{"ProviderIds": {}}'
 
 echo "== a show kept twice, and an episode in two files =="
-cp -r "$WORK/media/shows/Long Run (2020)" "$WORK/media/shows/Long Run Again (2020)"
+cp -R "$WORK/media/shows/Long Run (2020)" "$WORK/media/shows/Long Run Again (2020)"
 mkdir -p "$WORK/media/shows/Twin Cut (2024)/Season 01"
 cp "$WORK/media/shows/Harbour Lights (2022)/Season 01/Harbour Lights S01E01.mkv" "$WORK/media/shows/Twin Cut (2024)/Season 01/Twin Cut S01E01.mkv"
 cp "$WORK/media/shows/Long Run (2020)/Season 01/Long Run S01E01.mkv" "$WORK/media/shows/Twin Cut (2024)/Season 01/Twin Cut S01E01 - Season 1 Remux.mkv"
