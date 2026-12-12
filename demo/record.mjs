@@ -113,7 +113,9 @@ for (const tab of english.MediaTypes) {
 
 await call(settings, {}, fresh);
 const targets = await call('Targets');
-const data = { Server: server, Schemas: schemas, Defaults: defaults, Tabs: tabs, Targets: targets };
+const cultures = await call('Localization/Cultures');
+const languageNames = JSON.parse(readFileSync(new URL('Jellyfin.Plugin.Inventory/LanguageNames.json', root), 'utf8'));
+const data = { Server: server, Schemas: schemas, Defaults: defaults, Tabs: tabs, Targets: targets, Cultures: cultures, LanguageNames: languageNames };
 writeFileSync(new URL('demo/web/data.json', root), JSON.stringify(data) + '\n');
 
 const backend = createBackend(data);
@@ -224,6 +226,11 @@ for (const [mediaType, tab] of Object.entries(tabs)) {
         add('Items', { mediaType, level, filters: filtered(['videoCodec', 'ne', 'h264'], ['duration', 'le', 3000]) });
         for (const op of ['ge', 'le', 'eq', 'ne']) {
             add('Items', { mediaType, level, filters: filtered(['quality', op, '720p']) });
+        }
+        for (const value of ['German', 'en', 'FRE', 'Elvish', 'de-DE', 'Deutsch', 'ESPAÑOL', 'Spanish', 'Greek', 'pt-BR', 'zh-Hant-TW']) {
+            for (const key of ['audioLanguages', 'subtitleLanguages']) {
+                for (const op of ['eq', 'ne', 'contains']) { add('Items', { mediaType, level, filters: filtered([key, op, value]) }); }
+            }
         }
 
         for (const format of ['csv', 'ods']) {

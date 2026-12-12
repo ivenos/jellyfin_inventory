@@ -203,5 +203,6 @@ Fixed
 
 - A new Jellyfin release moves these together: the `Jellyfin.Controller` and `Jellyfin.Model` versions, `targetAbi` in `build.yaml`, `IMAGE` in `tests/run.sh`, and the version named in the README and under Build. `tests/run.sh` checks that they agree.
 - `targetAbi` is the floor of the test matrix.
+- `node .github/scripts/language-names.mjs` rewrites `Jellyfin.Plugin.Inventory/LanguageNames.json` from Jellyfin's language list for the `Jellyfin.Controller` version. Run it after a move. The names come from the CLDR data of your Node version.
 - The dashboard around the demo is drawn after Jellyfin's own in `demo/web/shell.js` and `demo.css`, in Jellyfin's words from `demo/web/strings.js`. It follows a redesign by hand, and `.github/scripts/screenshots.sh` warns when the two differ.
 - A new .NET release also moves `TargetFramework` in the csproj, `framework` in `build.yaml`, `SDK_IMAGE` in `tests/run.sh`, the SDK image in the release workflow and under Build, and `net10.0` in the output path in `tests/run.sh`, `demo/serve.sh`, the release workflow and under Build, and the version named under Build and Code style.

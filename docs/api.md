@@ -27,6 +27,7 @@
 - Dates as `yyyy-MM-dd`, truth values as `true` or `false`.
 - A quality is one of the classes in `Schema`, compared by its place there.
 - In a `List` column, `eq` and `ne` check each value on its own.
+- On a language, `eq` and `ne` take a code, a regional tag, or the English or native name, such as `de`, `de-DE`, `German` or `Deutsch` for `deu`.
 - An empty cell meets only `ne`, `notContains` and `empty`.
 - A Mixed cell meets no condition.
 - A quality such as 720p+ meets `notEmpty`, and `ge` up to its lowest class.

@@ -16,6 +16,7 @@ namespace Jellyfin.Plugin.Inventory;
 /// <param name="Source">Where the value comes from.</param>
 /// <param name="Names">Reads the values one by one, where the value lists several.</param>
 /// <param name="MediaTypes">The tabs the column can have a value in, or null for every tab.</param>
+/// <param name="Language">Whether the values are languages, which a filter takes in any spelling Jellyfin knows.</param>
 public sealed record ColumnDefinition(
     string Key,
     string Group,
@@ -24,7 +25,8 @@ public sealed record ColumnDefinition(
     Func<InventoryRow, object?>? Sort = null,
     ColumnSource Source = ColumnSource.Item,
     Func<InventoryRow, IReadOnlyList<string>?>? Names = null,
-    IReadOnlyList<BaseItemKind>? MediaTypes = null)
+    IReadOnlyList<BaseItemKind>? MediaTypes = null,
+    bool Language = false)
 {
     /// <summary>
     /// Gets a value indicating whether the value lists several, comma separated.

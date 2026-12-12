@@ -31,6 +31,8 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <None Remove="Strings\*.json" />
     <EmbeddedResource Include="Strings\*.json" />
+    <None Remove="LanguageNames.json" />
+    <EmbeddedResource Include="LanguageNames.json" />
   </ItemGroup>
 
 </Project>

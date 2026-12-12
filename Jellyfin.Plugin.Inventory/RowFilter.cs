@@ -67,9 +67,10 @@ public sealed class RowFilter
     /// the operator asks whether the cell is empty, "value".
     /// </summary>
     /// <param name="json">The array, or nothing for no conditions.</param>
+    /// <param name="languages">The spellings of a language.</param>
     /// <param name="error">What is wrong with it, or null.</param>
     /// <returns>The conditions, which are none where there is an error.</returns>
-    public static IReadOnlyList<RowFilter> Parse(string? json, out string? error)
+    public static IReadOnlyList<RowFilter> Parse(string? json, Languages languages, out string? error)
     {
         error = null;
         if (string.IsNullOrWhiteSpace(json))
@@ -90,7 +91,7 @@ public sealed class RowFilter
             var filters = new List<RowFilter>();
             foreach (var entry in document.RootElement.EnumerateArray())
             {
-                if (Read(entry, out error) is not { } filter)
+                if (Read(entry, languages, out error) is not { } filter)
                 {
                     return [];
                 }
@@ -164,7 +165,7 @@ public sealed class RowFilter
         }
     }
 
-    private static RowFilter? Read(JsonElement entry, out string? error)
+    private static RowFilter? Read(JsonElement entry, Languages languages, out string? error)
     {
         var key = entry.ValueKind == JsonValueKind.Object ? Text(entry, "column") : null;
         if (Columns.Find(key) is not { } column)
@@ -190,6 +191,8 @@ public sealed class RowFilter
         var text = Text(entry, "value");
         object? value = column.Format switch
         {
+            ColumnFormat.Text when column.Language && known.Operator is FilterOperator.Equal or FilterOperator.NotEqual
+                => string.IsNullOrEmpty(text) ? null : languages.Code(Composed(text)),
             ColumnFormat.Text => string.IsNullOrEmpty(text) ? null : Composed(text),
             ColumnFormat.Boolean => bool.TryParse(text, out var flag) ? flag : null,
             ColumnFormat.Date => DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,

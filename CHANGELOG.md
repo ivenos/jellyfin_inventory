@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Audio and subtitle languages spelled differently, such as ger, de, de-DE, German and Deutsch, count as one language.
+
 ### Added
 
 - The plugin archive of each release carries a signed record of its build.

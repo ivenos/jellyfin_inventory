@@ -55,6 +55,7 @@ public class InventoryController : ControllerBase
     private readonly IPlaylistManager _playlistManager;
     private readonly IFileSystem _fileSystem;
     private readonly ILocalizationManager _localization;
+    private readonly Languages _languages;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InventoryController"/> class.
@@ -67,6 +68,7 @@ public class InventoryController : ControllerBase
     /// <param name="playlistManager">Instance of the <see cref="IPlaylistManager"/> interface.</param>
     /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
     /// <param name="localization">Instance of the <see cref="ILocalizationManager"/> interface.</param>
+    /// <param name="languages">Instance of the <see cref="Languages"/>.</param>
     public InventoryController(
         InventoryService inventory,
         IUserManager userManager,
@@ -75,7 +77,8 @@ public class InventoryController : ControllerBase
         ICollectionManager collectionManager,
         IPlaylistManager playlistManager,
         IFileSystem fileSystem,
-        ILocalizationManager localization)
+        ILocalizationManager localization,
+        Languages languages)
     {
         _inventory = inventory;
         _userManager = userManager;
@@ -85,6 +88,7 @@ public class InventoryController : ControllerBase
         _playlistManager = playlistManager;
         _fileSystem = fileSystem;
         _localization = localization;
+        _languages = languages;
     }
 
     private static PluginConfiguration Configuration => Plugin.Instance?.Configuration ?? new PluginConfiguration();
@@ -203,7 +207,7 @@ public class InventoryController : ControllerBase
             return BadRequest($"'{sortBy}' is not a column.");
         }
 
-        var conditions = RowFilter.Parse(filters, out var unreadable);
+        var conditions = RowFilter.Parse(filters, _languages, out var unreadable);
         if (unreadable is not null)
         {
             return BadRequest(unreadable);
@@ -302,7 +306,7 @@ public class InventoryController : ControllerBase
             return BadRequest($"'{sortBy}' is not a column.");
         }
 
-        var conditions = RowFilter.Parse(filters, out var unreadable);
+        var conditions = RowFilter.Parse(filters, _languages, out var unreadable);
         if (unreadable is not null)
         {
             return BadRequest(unreadable);
@@ -653,7 +657,7 @@ public class InventoryController : ControllerBase
                 return [];
             }
 
-            var conditions = RowFilter.Parse(all.Filters, out error);
+            var conditions = RowFilter.Parse(all.Filters, _languages, out error);
             if (error is not null)
             {
                 return [];

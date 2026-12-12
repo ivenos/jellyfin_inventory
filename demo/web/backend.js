@@ -4,6 +4,7 @@
 const MAX_PAGE_SIZE = 10000;
 const SEARCHED = ['name', 'series', 'path', 'artists', 'authors', 'narrators'];
 const LISTED = ['artists', 'authors', 'narrators'];
+const LANGUAGES = ['audioLanguages', 'subtitleLanguages'];
 const FORMATS = { csv: 'text/csv; charset=utf-8', ods: 'application/vnd.oasis.opendocument.spreadsheet' };
 const FILE_NAMES = { Folder: 'audiobook', AudioBook: 'audiobook-files' };
 const VERSION = 'Version';
@@ -130,6 +131,33 @@ export function createBackend(data) {
         return at < 0 ? null : at;
     }
 
+    // Mirrors Languages on the server, over the cultures it listed and the names it ships.
+    function kept(culture) {
+        const tag = culture.TwoLetterISOLanguageName;
+        return tag.includes('-') ? tag : culture.ThreeLetterISOLanguageNames.find((code) => fold(code) !== fold(tag)) ?? null;
+    }
+
+    const named = new Map();
+    function addName(spelled, code) {
+        const key = fold(spelled);
+        named.set(key, named.has(key) && (named.get(key) === null || fold(named.get(key)) !== fold(code)) ? null : code);
+    }
+    for (const culture of data.Cultures.filter((known) => !known.TwoLetterISOLanguageName.includes('-') && kept(known) !== null)) {
+        culture.DisplayName.split(';').map((part) => part.trim()).filter(Boolean).forEach((part) => addName(part, kept(culture)));
+    }
+    Object.entries(data.LanguageNames).forEach(([code, names]) => names.forEach((spelled) => addName(spelled, code)));
+
+    function language(text) {
+        for (let spelled = text; ; spelled = spelled.slice(0, spelled.lastIndexOf('-'))) {
+            const wanted = fold(spelled);
+            const culture = spelled === '' ? null : data.Cultures.find((known) => [known.DisplayName, known.Name, ...known.ThreeLetterISOLanguageNames, known.TwoLetterISOLanguageName]
+                .some((name) => fold(name) === wanted));
+            const code = (culture ? kept(culture) : null) ?? named.get(wanted);
+            if (code) { return code; }
+            if (!spelled.includes('-')) { return text; }
+        }
+    }
+
     function readFilter(schema, entry) {
         const text = (property) => {
             const found = entry?.[property];
@@ -149,7 +177,7 @@ export function createBackend(data) {
         let value = null;
         if (raw !== null) {
             if (definition.Format === 'Text') {
-                value = raw === '' ? null : fold(raw);
+                value = raw === '' ? null : fold(LANGUAGES.includes(definition.Key) && (op === 'eq' || op === 'ne') ? language(raw) : raw);
             } else if (definition.Format === 'Boolean') {
                 value = /^\s*true\s*$/i.test(raw) ? true : /^\s*false\s*$/i.test(raw) ? false : null;
             } else if (definition.Format === 'Date') {

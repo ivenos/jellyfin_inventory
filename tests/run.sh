@@ -392,6 +392,17 @@ RECIPE=$(
         cp "/media/spare/Field Order S01E03.mp4" "/media/spare/Field Order S01E05.mp4"
         $FF -y -loglevel error -f lavfi -i color=size=64x64:rate=1/3600:duration=90000 \
             -c:v libx264 -preset ultrafast -crf 40 -pix_fmt yuv420p "/media/spare/Overnight Feed S01E01.mkv"
+        for spelled in 1/ger/eng/spa 2/de/en/es 3/German/English/Spanish 4/de-DE/en-US/es-ES 5/Deutsch/English/Español; do
+            n=${spelled%%/*} spelled=${spelled#*/}
+            german=${spelled%%/*} spelled=${spelled#*/}
+            $FF -y -loglevel error -f lavfi -i testsrc2=size=320x180:rate=10:duration=2 \
+                -f lavfi -i sine=frequency=600:duration=2 -f lavfi -i sine=frequency=700:duration=2 -i /tmp/sub.srt \
+                -map 0:v -map 1:a -map 2:a -map 3:s -map 3:s -map 3:s -map 3:s -c:v libx264 -preset ultrafast -crf 40 -pix_fmt yuv420p \
+                -c:a aac -ac 2 -metadata:s:a:0 language=$german -metadata:s:a:1 language=${spelled%/*} \
+                -c:s srt -metadata:s:s:0 language=$german -metadata:s:s:1 language=Elvish \
+                -metadata:s:s:2 language=${spelled#*/} -metadata:s:s:3 language=pt-BR \
+                "/media/spare/Spelled Out S01E0$n.mkv"
+        done
 FIXTURES
 )
 BOOK_TITLE="The Fixture Manual"
@@ -423,7 +434,8 @@ rm -rf "${WORK:?}/media/movies/Late Arrival 2 (2025)" "${WORK:?}/media/movies/La
     "${WORK:?}/media/movies/Late Arrival 11 (2025)" "${WORK:?}/media/movies/Disc Rip (2001)" "${WORK:?}/media/copies" \
     "${WORK:?}/media/movies/Late Cut (2025)" "${WORK:?}/media/movies/Late Stream (2025)" \
     "${WORK:?}/media/shows/Twin Cut (2024)" "${WORK:?}/media/shows/Long Run Again (2020)" "${WORK:?}/media/musicvideos" \
-    "${WORK:?}/media/photos/Harbour Walk.mkv" "${WORK:?}/media/photos/Quay Walk.mkv" "${WORK:?}/media/movies/Radio Play (2003)"
+    "${WORK:?}/media/photos/Harbour Walk.mkv" "${WORK:?}/media/photos/Quay Walk.mkv" "${WORK:?}/media/movies/Radio Play (2003)" \
+    "${WORK:?}/media/shows/Spelled Out (2021)"
 
 echo "== start =="
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
@@ -2585,6 +2597,63 @@ content = zipfile.ZipFile('$WORK/overnight.ods').read('content.xml').decode()
 print(' '.join(sorted({h + 'h=' + clock for h, clock in re.findall(r'office:time-value=\"PT(\d+)H[^\"]*\"><text:p>([^<]*)</text:p>', content)})))")" \
     "25h=25:00:00"
 rm -rf "$WORK/media/shows/Field Order (2021)" "$WORK/media/shows/Overnight Feed (2021)"
+curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
+i=0
+until [ "$(api 'Inventory/Items?mediaType=Series' | field "json.load(sys.stdin)['TotalCount']")" = "3" ] || [ "$i" -gt 40 ]; do
+    i=$((i + 1))
+    [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
+    sleep 3
+done
+
+echo "== one language in several spellings =="
+mkdir -p "$WORK/media/shows/Spelled Out (2021)/Season 01"
+cp "$WORK/media/spare/Spelled Out S01E0"?.mkv "$WORK/media/shows/Spelled Out (2021)/Season 01/"
+curl -sf -X POST "$BASE/Inventory/Columns?level=Video" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" -H "$JSON" \
+    -d '["name","audioLanguages","subtitleLanguages"]' >/dev/null || refused "Inventory/Columns?level=Video"
+curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
+printf 'waiting for the new show'
+i=0
+until [ "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&search=Spelled%20Out&limit=10' |
+    field "len([r for r in json.load(sys.stdin)['Rows'] if r['Values']['subtitleLanguages']])")" = 5 ]; do
+    i=$((i + 1))
+    [ "$i" -gt 40 ] && {
+        echo
+        echo "the new show never arrived" >&2
+        exit 1
+    }
+    [ $((i % 10)) = 0 ] && curl -sf -X POST "$BASE/Library/Refresh" \
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null 2>&1 || true
+    printf '.'
+    sleep 3
+done
+echo
+spoken() {
+    api "Inventory/Items?mediaType=Series&level=Episode&search=Spelled%20Out&filters=$(filtered "[{\"column\":\"$1\",\"op\":\"$2\",\"value\":\"$3\"}]")" |
+        field "json.load(sys.stdin)['TotalCount']"
+}
+check "a language is listed by the code jellyfin keeps for it however a track spells it, and one jellyfin has no code for as it is spelled" \
+    "$(api 'Inventory/Items?mediaType=Series&level=Episode&columnLevel=Video&search=Spelled%20Out&limit=10' |
+        field "'|'.join(sorted('%s:%s/%s' % (r['Values']['name'], r['Values']['audioLanguages'], r['Values']['subtitleLanguages']) for r in json.load(sys.stdin)['Rows']))")" \
+    "Spelled Out S01E01:deu, eng/deu, Elvish, pt-br, spa|Spelled Out S01E02:deu, eng/deu, Elvish, pt-br, spa|Spelled Out S01E03:deu, eng/deu, Elvish, pt-br, spa|Spelled Out S01E04:deu, eng/deu, Elvish, pt-br, spa|Spelled Out S01E05:deu, eng/deu, Elvish, pt-br, spa"
+check "so a show whose episodes spell a language differently is not mixed in it" \
+    "$(api 'Inventory/Items?mediaType=Series&columnLevel=Video&search=Spelled%20Out' |
+        field "[('%s/%s' % (r['Values']['audioLanguages'], r['Values']['subtitleLanguages'])) for r in json.load(sys.stdin)['Rows'] if r['Values']['name'] == 'Spelled Out'][0]")" \
+    "deu, eng/deu, Elvish, pt-br, spa"
+check "a filter finds a language by any of its spellings, and one jellyfin has no code for as it is spelled" \
+    "$(spoken audioLanguages eq German)/$(spoken audioLanguages eq de)/$(spoken subtitleLanguages eq ger)/$(spoken subtitleLanguages ne GERMAN)/$(spoken subtitleLanguages eq elvish)" \
+    "5/5/5/0/5"
+check "a filter takes a regional tag, a native name or a name jellyfin lists only beside another, but keeps a variant jellyfin lists apart" \
+    "$(spoken audioLanguages eq de-AT)/$(spoken audioLanguages eq deutsch)/$(spoken subtitleLanguages eq ESPAÑOL)/$(spoken subtitleLanguages eq Spanish)/$(spoken subtitleLanguages eq pt-BR)/$(spoken subtitleLanguages eq Portuguese)" \
+    "5/5/5/5/5/0"
+check "and an export writes the code" \
+    "$(curl -sf "$BASE/Inventory/Export?mediaType=Series&columnLevel=Video&format=csv&search=Spelled%20Out" \
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\"" | python3 -c "
+import csv, io, sys
+rows = list(csv.reader(io.StringIO(sys.stdin.buffer.read().decode('utf-8-sig'))))
+print('|'.join('%s:%s' % (r[0], r[rows[0].index('Audio languages')]) for r in rows[1:]))")" \
+    "Spelled Out:deu, eng"
+rm -rf "$WORK/media/shows/Spelled Out (2021)"
 curl -sf -X POST "$BASE/Library/Refresh" -H "Authorization: MediaBrowser Token=\"$TOKEN\"" >/dev/null || refused "Library/Refresh"
 i=0
 until [ "$(api 'Inventory/Items?mediaType=Series' | field "json.load(sys.stdin)['TotalCount']")" = "3" ] || [ "$i" -gt 40 ]; do

@@ -41,6 +41,7 @@ public sealed partial class InventoryService : IDisposable
     private readonly IUserManager _userManager;
     private readonly IPlaylistManager _playlistManager;
     private readonly IServerConfigurationManager _config;
+    private readonly Languages _languages;
     private readonly ILogger<InventoryService> _logger;
     private readonly ConcurrentDictionary<Level, Cached> _cache = new();
 
@@ -70,6 +71,7 @@ public sealed partial class InventoryService : IDisposable
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
     /// <param name="playlistManager">Instance of the <see cref="IPlaylistManager"/> interface.</param>
     /// <param name="config">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
+    /// <param name="languages">Instance of the <see cref="Languages"/>.</param>
     /// <param name="logger">Instance of the <see cref="ILogger{InventoryService}"/> interface.</param>
     public InventoryService(
         ILibraryManager libraryManager,
@@ -78,6 +80,7 @@ public sealed partial class InventoryService : IDisposable
         IUserManager userManager,
         IPlaylistManager playlistManager,
         IServerConfigurationManager config,
+        Languages languages,
         ILogger<InventoryService> logger)
     {
         _libraryManager = libraryManager;
@@ -86,6 +89,7 @@ public sealed partial class InventoryService : IDisposable
         _userManager = userManager;
         _playlistManager = playlistManager;
         _config = config;
+        _languages = languages;
         _logger = logger;
 
         _libraryManager.ItemAdded += OnLibraryChanged;
@@ -1499,11 +1503,11 @@ public sealed partial class InventoryService : IDisposable
             : streams.Sum(s => (long)(s.BitRate ?? 0)) is var sum && sum > 0 ? sum : null;
     }
 
-    private static string[]? Join(IEnumerable<string?> values)
+    private string[]? Join(IEnumerable<string?> values)
     {
         // "und" is the ISO 639-2 code for undetermined, not a German word.
         var distinct = values
-            .Select(v => string.IsNullOrWhiteSpace(v) ? "und" : v)
+            .Select(v => string.IsNullOrWhiteSpace(v) ? "und" : _languages.Code(v))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();

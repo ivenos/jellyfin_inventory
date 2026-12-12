@@ -72,10 +72,10 @@ public static class Columns
         new("audioSampleRate", "Audio", ColumnFormat.Number, r => r.AudioSampleRate, MediaTypes: _streamed),
         new("spatialAudio", "Audio", ColumnFormat.Text, r => r.SpatialAudio, MediaTypes: _streamed),
         new("audioTracks", "Audio", ColumnFormat.Number, r => r.AudioTracks, MediaTypes: _streamed),
-        Listing("audioLanguages", "Audio", r => r.AudioLanguages, mediaTypes: _streamed),
+        Listing("audioLanguages", "Audio", r => r.AudioLanguages, mediaTypes: _streamed) with { Language = true },
 
         new("subtitleTracks", "Subtitles", ColumnFormat.Number, r => r.SubtitleTracks, MediaTypes: _filmed),
-        Listing("subtitleLanguages", "Subtitles", r => r.SubtitleLanguages, mediaTypes: _filmed),
+        Listing("subtitleLanguages", "Subtitles", r => r.SubtitleLanguages, mediaTypes: _filmed) with { Language = true },
 
         new("lastPlayed", Playback, ColumnFormat.Date, r => r.LastPlayed, Source: ColumnSource.User),
         new("everyoneLastPlayed", Playback, ColumnFormat.Date, r => r.EveryoneLastPlayed, Source: ColumnSource.Everyone),
