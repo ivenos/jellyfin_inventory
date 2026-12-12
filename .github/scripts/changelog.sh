@@ -58,7 +58,7 @@ dependency() {
                 at = deps
                 for (i = deps + 1; i < (after ? after : last + 1); i++) {
                     split(line[i], part, " ")
-                    if (part[1] == "-" && part[2] == name && part[4] == "->" && part[5] == ENVIRON["FROM"]) {
+                    if (part[1] == "-" && part[2] == name && part[4] == "->" && (part[5] == ENVIRON["FROM"] || part[5] == ENVIRON["TO"])) {
                         at = 0
                         if (part[3] == ENVIRON["TO"]) {
                             for (j = deps + 1; j < (after ? after : last + 1); j++) if (j != i && line[j] ~ /^- /) kept++
@@ -297,7 +297,7 @@ check() {
             entries++
             if (index($0, "**Breaking:**") && index($0, "- **Breaking:** ") != 1) fail(NR, "**Breaking:** starts the entry")
             else if (index($0, "**Breaking:**") && type != "Changed" && type != "Removed") fail(NR, "a breaking change goes under Changed or Removed")
-            if ($0 ~ /\360|\342[\230-\237]|\342\206\222/) fail(NR, "no emojis or arrows, versions take ->")
+            if ($0 ~ /\360|\342(\206|\207|\214\232|\214\233|\217|\227\275|\227\276|[\230-\237]|\244|\245|\254|\255|\256|\257)|\357\270\217/) fail(NR, "no emojis or arrows, versions take ->")
         }
         END {
             if (unreleased) finish()

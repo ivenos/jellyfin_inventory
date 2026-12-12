@@ -21,6 +21,3 @@ jobs:
 
       - name: Lint the workflows
         uses: docker://rhysd/actionlint:1.7.12
-        with:
-          # actionlint 1.7.12 doesn't know the ubuntu-26.04-arm runner, and docker/metadata-action's tag lists are split on purpose.
-          args: -ignore ubuntu-26.04-arm -ignore SC2046

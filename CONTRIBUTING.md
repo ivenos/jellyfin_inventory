@@ -72,7 +72,7 @@ ruff format --check
 
 - C# on .NET 10, formatted with `dotnet format` and the rules in `.editorconfig`, no line length limit. Python scripts are formatted with ruff.
 - Formatters run with their defaults and `.editorconfig`, and CI checks the formatting.
-- Shell scripts pass `shellcheck -S warning $(git ls-files '*.sh')` and `shfmt -d $(git ls-files '*.sh')`.
+- Shell scripts pass [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh): `shellcheck -S warning $(git ls-files '*.sh')` and `shfmt -d $(git ls-files '*.sh')`.
 - Analyzers run with `AnalysisMode=AllEnabledByDefault` and warnings are errors.
 - XML documentation on public types and members, one type per file, named after it.
 - An attribute the scan did not record is null, not zero.
@@ -188,9 +188,9 @@ Fixed
 
 ### Dependencies
 
-- Renovate opens the bumps and the fixes for known vulnerabilities. Dependabot stays off.
+- [Renovate](https://docs.renovatebot.com/) opens the bumps and the fixes for known vulnerabilities. [Dependabot](https://docs.github.com/en/code-security/dependabot) stays off.
 - Renovate merges every update on its own once CI passes, except for these, which the maintainer merges:
-  - major updates, other than those of GitHub Actions and of tools that only build or test
+  - major updates, other than those of [GitHub Actions](https://docs.github.com/en/actions) and of tools that only build or test
   - updates of the base image, other than patches
   - updates of actions that only a release runs
   - a package that replaces another

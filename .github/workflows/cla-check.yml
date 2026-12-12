@@ -147,7 +147,7 @@ jobs:
           if ! [ "$listed" -ge "$PR_FILES" ]; then
             echo "The pull request changes $PR_FILES files, of which only $listed can be checked. Split it into smaller pull requests." >> "$errors"
           fi
-          if jq -r '.filename, .previous_filename // empty' <<< "$files" | grep -qxF .github/CLA.md; then
+          if grep -qxF .github/CLA.md < <(jq -r '.filename, .previous_filename // empty' <<< "$files"); then
             echo "The pull request changes .github/CLA.md, which only the maintainer does." >> "$errors"
           fi
 

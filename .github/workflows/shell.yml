@@ -2,10 +2,10 @@ name: Shell
 
 on:
   pull_request:
-    paths: ["**.sh", .editorconfig, .shellcheckrc, .github/workflows/shell.yml]
+    paths: ["**.sh", .editorconfig, "**/.shellcheckrc", .github/workflows/shell.yml]
   push:
     branches: [main]
-    paths: ["**.sh", .editorconfig, .shellcheckrc, .github/workflows/shell.yml]
+    paths: ["**.sh", .editorconfig, "**/.shellcheckrc", .github/workflows/shell.yml]
 
 permissions:
   contents: read

@@ -13,8 +13,10 @@ Only the latest release gets security fixes.
 
 ## Verifying a release
 
-Every file of a release carries a build provenance signed by GitHub. Check it with [GitHub CLI](https://cli.github.com/):
+The files attached to a release carry a build provenance signed by GitHub. The source code archives GitHub adds don't. Check a file with [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify <file> -R ivenos/jellyfin_inventory
 ```
+
+Releases up to 1.4.0 have none.
