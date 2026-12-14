@@ -5,7 +5,7 @@ set -eu
 IMAGE="${JELLYFIN_IMAGE:-jellyfin/jellyfin:12.0}"
 SDK_IMAGE="${SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}"
 NODE_IMAGE="${NODE_IMAGE:-node:26-alpine}"
-JSDOM_VERSION="${JSDOM_VERSION:-31.1.0}"
+JSDOM_VERSION="${JSDOM_VERSION:-31.2.0}"
 PORT="${PORT:-8097}"
 CONTAINER="${CONTAINER:-jellyfin-inventory-test-$PORT}"
 WORK="${INVENTORY_TEST_DIR:-$HOME/.cache/jellyfin-inventory-test-$PORT}"
