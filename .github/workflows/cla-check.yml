@@ -33,7 +33,7 @@ jobs:
           [[ "$PR_TITLE" =~ $pattern ]] ||
             echo "The title becomes the commit subject, so it follows Conventional Commits: a type such as fix or feat, a colon and a short summary, like \"fix: keep the order of recurring events\"." >> "$errors"
 
-          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)//gms; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
+          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^ {0,3}<(pre|script|style|textarea)(?=[ \t>]|$).*?(?:<\/\1>[^\n]*|\z)//gims; s/<\?.*?(?:\?>|\z)//gs; s/<!\[CDATA\[.*?(?:\]\]>|\z)//gs; s/<![A-Za-z].*?(?:>|\z)//gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)//gms; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
 
           section() {
             awk -v name="## $1" '/^#{1,2}[ \t]/ { on = ($0 == name); next } on' <<< "$visible"
@@ -112,9 +112,19 @@ jobs:
           : > "$errors"
 
           agreement="- [x] I agree to the [Contributor License Agreement](https://github.com/$REPO/blob/main/.github/CLA.md) for this pull request and every commit I add to it."
-          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)//gms; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
-          if ! grep -qixF -- "$agreement" <<< "$visible"; then
-            echo "The CLA checkbox is not ticked. Edit the pull request description and tick the box under \"Contributor License Agreement\"." >> "$errors"
+          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/^ {0,3}(?:<!--.*?-->|<\?.*?\?>|<!\[CDATA\[.*?\]\]>|<![A-Za-z].*?>)[^\n]*/\x01/gms; s/<!--.*?(?:-->|\z)/\x01/gs; s/^ {0,3}<(pre|script|style|textarea)(?=[ \t>]|$).*?(?:<\/\1>[^\n]*|\z)/\x01/gims; s/<\?.*?(?:\?>|\z)/\x01/gs; s/<!\[CDATA\[.*?(?:\]\]>|\z)/\x01/gs; s/<![A-Za-z].*?(?:>|\z)/\x01/gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)/\x01/gms; s/^(?=[^\n]*[^\x01\s])[^\n]*/$&=~tr|\x01||dr/gme; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
+          # An HTML block ends at an empty line, so a box right below one is rendered.
+          # A line that only held a comment or code block ends no HTML block and hides no box, so it is skipped.
+          if ! awk -v want="${agreement,,}" '
+            BEGIN { mark = sprintf("%c", 1) }
+            { rest = $0; gsub(mark, "", rest) }
+            rest != $0 && rest ~ /^[ \t]*$/ { next }
+            tolower($0) == want && (above == "" || (above == "## contributor license agreement" && before == "")) { found = 1 }
+            { before = above; above = tolower($0) }
+            END { exit !found }' <<< "$visible"; then
+            echo "The CLA checkbox is not ticked. Edit the pull request description and tick the box under \"Contributor License Agreement\". Keep an empty line above the box." >> "$errors"
+          elif grep -qixF -- "${agreement/\[x\]/[ ]}" <<< "$visible"; then
+            echo "The description has the CLA checkbox twice, ticked and not ticked. Keep the ticked one." >> "$errors"
           fi
 
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
@@ -173,7 +183,7 @@ jobs:
               "@\($author) (GitHub user ID \($author_id)) agreed to the [Contributor License Agreement](https://github.com/\($repo)/blob/\($sha)/.github/CLA.md) for this pull request and every commit in it. Merged at \($merged_at) as \($sha).",
               "",
               "<pre>",
-              ($commits[] | "\(.sha) \(.name) <\(.email)>" | @html),
+              ([$commits[] | "\(.sha) \(.name) <\(.email)>" | @html] | join("\n") | .[:30000]),
               "</pre>",
               "",
               "<details><summary>Pull request description at merge</summary>",

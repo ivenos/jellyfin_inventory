@@ -17,12 +17,14 @@ case "$IMAGE" in *:)
 esac
 : "${SDK_IMAGE:?could not be read out of tests/run.sh}"
 BUILD=1
+LIBRARY_FLAGS=
 
 for arg in "$@"; do
     case "$arg" in
     --no-build) BUILD=0 ;;
+    --no-versions) LIBRARY_FLAGS=--no-versions ;;
     *)
-        echo "usage: $0 [--no-build]" >&2
+        echo "usage: $0 [--no-build] [--no-versions]" >&2
         exit 2
         ;;
     esac
@@ -47,7 +49,7 @@ echo "== library =="
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 rm -rf "${WORK:?}/media" "${WORK:?}/probe" "${WORK:?}/config" "${WORK:?}/cache"
 mkdir -p "$WORK/config/plugins/Inventory" "$WORK/cache"
-python3 "$ROOT/demo/library.py" "$WORK"
+python3 "$ROOT/demo/library.py" "$WORK" ${LIBRARY_FLAGS:+"$LIBRARY_FLAGS"}
 cp "$DLL" "$WORK/config/plugins/Inventory/"
 python3 "$ROOT/.github/scripts/make-meta.py" --version 9.9.9.0 --root "$ROOT" \
     --out "$WORK/config/plugins/Inventory/meta.json" >/dev/null

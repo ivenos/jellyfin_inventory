@@ -96,19 +96,32 @@ merged() {
         pull && /^\+- / && $4 == "->" { print $2, pull }'
 }
 
+above_last() {
+    last=$(awk -F '[][]' '/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/ { print $2; exit }' "$FILE")
+    [ -z "$last" ] || awk -v a="${1%%-*}" -v b="$last" 'BEGIN {
+        split(a, x, "."); split(b, y, ".")
+        for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit x[i] + 0 < y[i] + 0
+        exit 1
+    }' || die "$1 is not higher than the last release $last"
+}
+
 release() {
     version=$1
     day=${2:-$(date -u +%F)}
+    named=$(sed -n 's/^## \[Unreleased\] (\(.*\))$/\1/p' "$FILE")
+    [ -z "$named" ] || [ "${version%%-*}" = "$named" ] || die "the Unreleased heading names $named, not $version"
     case $version in
     *-*)
-        echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
+        echo "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
         if grep -qF "## [${version%%-*}]" "$FILE"; then die "${version%%-*} is in $FILE already"; fi
+        above_last "$version"
         notes "$version" >/dev/null
         return 0
         ;;
     esac
-    echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
+    echo "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || die "$version is not a version such as 1.2.3 or 1.2.3-rc.1"
     if grep -qF "## [$version]" "$FILE"; then die "$version is in $FILE already"; fi
+    above_last "$version"
     MERGED=$(merged)
     export VERSION="$version" DAY="$day" MERGED
     # shellcheck disable=SC2016
@@ -266,18 +279,28 @@ check() {
         function fail(at, text) { print "changelog: line " at " of " FILENAME ": " text > "/dev/stderr"; failed = 1 }
         function finish() { if (type != "" && !entries) fail(heading, "\"" type "\" has no entries") }
         function settle() { if (release != "" && !listed) fail(at[release], "release " release " has no entries"); release = "" }
+        function higher(a, b,    x, y, i) {
+            split(a, x, "."); split(b, y, ".")
+            for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 > y[i] + 0
+            return 0
+        }
         BEGIN {
             split("Security Removed Changed Deprecated Fixed Added", order, " ")
             for (i = 1; i <= 6; i++) rank[order[i]] = i
         }
         /^## \[|^\[[^]]+\]: / { settle() }
-        /^## \[/ && $0 != "## [Unreleased]" {
+        /^## \[/ && !/^## \[Unreleased\]/ {
             release = substr($0, 5); sub(/\].*/, "", release); at[release] = NR; listed = 0; releases[++count] = release
             if ($0 !~ /^## \[[^]]+\] - [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) fail(NR, "a release heading looks like \"## [1.2.3] - 2026-01-31\"")
         }
         release != "" && /^- / { listed++ }
         /^\[[^]]+\]: / { name = substr($0, 2); sub(/\]: .*/, "", name); link[name] = NR }
-        /^## \[Unreleased\]$/ { unreleased = found = 1; next }
+        /^## \[Unreleased\]/ {
+            if ($0 ~ /^## \[Unreleased\] [(](0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)[)]$/) { upcoming = substr($0, 18, length($0) - 18); upcoming_at = NR }
+            else if ($0 != "## [Unreleased]") fail(NR, "an Unreleased heading looks like \"## [Unreleased]\" or \"## [Unreleased] (1.2.3)\"")
+            unreleased = found = 1
+            next
+        }
         /^## \[|^\[[^]]+\]: / { if (unreleased) finish(); unreleased = 0 }
         !unreleased || /^$/ { next }
         /^### / {
@@ -302,6 +325,7 @@ check() {
         END {
             if (unreleased) finish()
             settle()
+            if (upcoming != "" && count && !higher(upcoming, releases[1])) fail(upcoming_at, upcoming " is not higher than the last release " releases[1])
             if (!found) fail(NR, "there is no Unreleased section")
             else if (!("Unreleased" in link)) fail(NR, "there is no [Unreleased] link at the bottom")
             for (i = 1; i <= count; i++) if (!(releases[i] in link)) fail(at[releases[i]], "release " releases[i] " has no link at the bottom")

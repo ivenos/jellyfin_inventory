@@ -475,10 +475,11 @@ def listed(name):
 
 
 class Library:
-    def __init__(self, out):
+    def __init__(self, out, versions=True):
         self.media = pathlib.Path(out, "media")
         self.cards = pathlib.Path(out, "probe")
         self.plays = {user: {} for user in USERS}
+        self.versions = versions
 
     def place(self, relative, size, day, content=b""):
         """A file that is empty past its content, dated the day it joined the library."""
@@ -597,12 +598,16 @@ def movies(library):
                 day + datetime.timedelta(days=rng.randrange(30, 400)),
                 datetime.datetime.combine(TODAY, datetime.time(20)),
             )
-            library.probed(
-                f"movies/{name}/{name} - {label}.{RELEASES[cut][1]}",
-                length * 60 + rng.randrange(60),
-                tracks(cut, int(year), language, rng),
-                later,
-            )
+            # Drawn even when left out, so every other film keeps its numbers.
+            duration = length * 60 + rng.randrange(60)
+            streams = tracks(cut, int(year), language, rng)
+            if library.versions:
+                library.probed(
+                    f"movies/{name}/{name} - {label}.{RELEASES[cut][1]}",
+                    duration,
+                    streams,
+                    later,
+                )
         if (title, year) in COPIES:
             kind, label = COPIES[title, year]
             copy = f"{name} {label}"
@@ -882,7 +887,7 @@ def photos(library):
 
 
 if __name__ == "__main__":
-    library = Library(sys.argv[1])
+    library = Library(sys.argv[1], versions="--no-versions" not in sys.argv[2:])
     for section in (movies, series, music, audiobooks, books, photos):
         section(library)
     pathlib.Path(sys.argv[1], "plays.json").write_text(json.dumps(library.plays))

@@ -10,7 +10,7 @@ Everyone here follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 - Report security issues privately, as [SECURITY.md](.github/SECURITY.md) describes.
 - Read the [decisions](docs/decisions/README.md) before you propose a change.
 - Bigger changes, new features and anything that touches a decision start as an issue. Wait for the maintainer's go-ahead there before you open a pull request.
-- A declined request is closed as not planned and gets a row in the decisions.
+- A declined request is closed as not planned. It gets a row in the decisions if others would likely propose it again.
 
 ### Pull requests
 
@@ -72,7 +72,7 @@ ruff format --check
 
 - C# on .NET 10, formatted with `dotnet format` and the rules in `.editorconfig`, no line length limit. Python scripts are formatted with ruff.
 - Formatters run with their defaults and `.editorconfig`, and CI checks the formatting.
-- Shell scripts pass [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh): `shellcheck -S warning $(git ls-files '*.sh')` and `shfmt -d $(git ls-files '*.sh')`.
+- Shell scripts pass [ShellCheck](https://www.shellcheck.net/) and [shfmt](https://github.com/mvdan/sh): `bash .github/scripts/shell-scripts.sh | xargs -0 shellcheck -S warning` and `bash .github/scripts/shell-scripts.sh | xargs -0 shfmt -d`.
 - Analyzers run with `AnalysisMode=AllEnabledByDefault` and warnings are errors.
 - XML documentation on public types and members, one type per file, named after it.
 - An attribute the scan did not record is null, not zero.
@@ -119,10 +119,10 @@ ruff format --check
 
 ### Demo
 
-Everything under `demo/` belongs to one sample library, which the README screenshots and the web demo are both taken from.
+Everything under `demo/` belongs to one sample library, which the README animation and the web demo are both taken from.
 
 - `demo/serve.sh` starts a Jellyfin with the plugin and that library, on the newest release the test matrix covers. The media files are empty: `library.py` writes what ffprobe would say about each, and `probe.sh` answers with it. What Jellyfin reads only from the files themselves, such as genres and people, `setup.py` sets through the API, along with a few collections and playlists.
-- `.github/scripts/screenshots.sh` rebuilds the README screenshots from it. Run it when a change alters what the table looks like.
+- `.github/scripts/screenshots.sh` rebuilds the README animation from it, without the films kept in several versions. Run it when a change alters what the page looks like.
 - `demo/record.sh` records it into `demo/web/data.json` and checks the web demo against the server. `python3 -m http.server` in the repository then shows the demo under `/demo/web/`.
 - The web demo answers the page from that recording. A change to how the API filters, sorts or exports goes into `backend.js` or `export.js` there too, or the check fails.
 - The Demo workflow runs that check on every push to main and every pull request. On a release, once a month and when started by hand it runs it on the latest release and keeps that `demo/web/` as the artifact `demo`, which is what a site showing the demo fetches.
@@ -147,6 +147,7 @@ Fixed
 
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with the sections in the order Security, Removed, Changed, Deprecated, Fixed, Added.
 - Every commit that changes something for users adds its entry under `Unreleased`. CI, tests and refactoring stay out.
+- The `Unreleased` heading can name the next version, such as `## [Unreleased] (1.2.0)`. It is higher than the last release. A release then takes only that version.
 - An entry is one short sentence in plain words that anyone understands. Details belong in the README.
 - What users have to act on after an update starts with `**Breaking:**` and goes under `Changed` or `Removed`.
 - An entry that goes back to an issue or a pull request ends with its number: `(#12)`. The release turns the numbers into links.
@@ -167,23 +168,24 @@ Fixed
 
 ### Decisions
 
-- Every decision is a row in [docs/decisions/README.md](docs/decisions/README.md). IDs count up from ADR-0001, and the date is written as `2026-01-31`.
-- A decision with weighed options or consequences for the design also gets a file `NNNN-title-with-dashes.md` in the [MADR 4.0.0 minimal format](https://github.com/adr/madr/blob/4.0.0/template/adr-template-minimal.md), with its `date` in the front matter. Its row links the file, with the file's title as link text.
+- Every decision is a row in [docs/decisions/README.md](docs/decisions/README.md). IDs count up from ADR-0001.
+- A row records a decision that rules out a change someone would likely propose. What the code, the README or the docs already show gets no row.
+- A decision with weighed options or consequences for the design also gets a file `NNNN-title-with-dashes.md` in the [MADR 4.0.0 minimal format](https://github.com/adr/madr/blob/4.0.0/template/adr-template-minimal.md). Its row links the file, with the file's title as link text.
 - A row that gets a file keeps its ID.
 - Decisions aren't rewritten. A change of course gets a new ID, and the old row reads `Replaced by ADR-NNNN. ~~old decision~~`.
 - A decision is discussed in its issue and lands with the pull request that implements it.
-- Source links the issue or pull request with its full URL.
+- A decision that goes back to an issue or a pull request ends with its number, linked with the full URL: `([#12](https://github.com/ivenos/jellyfin_inventory/issues/12))`.
 - `sh .github/scripts/decisions.sh` checks the table against the files.
 
 ### Releases
 
-- Run the Release workflow with the new version, such as `1.5.0`. It runs the tests, turns `Unreleased` into that version, tags the commit and builds a draft release with the plugin archive and the notes from `CHANGELOG.md`.
+- Run the Release workflow with the new version, such as `1.5.0`, or leave it empty to take the version that the `Unreleased` heading names. It runs the tests, turns `Unreleased` into that version, tags the commit and builds a draft release with the plugin archive and the notes from `CHANGELOG.md`.
 - A tag pushed by hand builds the draft too, from the section of its version.
 - A version that is not three numbers is refused.
-- The plugin archive carries a build provenance signed by GitHub.
+- GitHub keeps a signed build provenance of the plugin archive.
 - Publishing the draft adds the version to `manifest.json`, with the release notes as its changelog. Publishing it as a pre-release does not.
 - Notes edited after publishing, and a release that is deleted, reach `manifest.json` by hand.
-- Rebuild the README screenshots before every release.
+- Rebuild the README animation before every release.
 - A published release is final. Its tag and files can't change.
 
 ### Dependencies
@@ -191,10 +193,11 @@ Fixed
 - [Renovate](https://docs.renovatebot.com/) opens the bumps and the fixes for known vulnerabilities. [Dependabot](https://docs.github.com/en/code-security/dependabot) stays off.
 - Renovate merges every update on its own once CI passes, except for these, which the maintainer merges:
   - major updates, other than those of [GitHub Actions](https://docs.github.com/en/actions) and of tools that only build or test
-  - updates of the base image, other than patches
-  - updates of actions that only a release runs
+  - minor updates of the base image, other than those of `alpine`
+  - updates of `actions/attest`, `actions/upload-artifact` and `softprops/action-gh-release`
   - a package that replaces another
-- From the first release on, Renovate adds the bumps that reach users to the changelog under `Changed`, not GitHub Actions or test tools. The release adds the numbers of their pull requests. Other pull requests don't bump dependencies.
+- Renovate opens lock file maintenance and updates of test tools only on Saturdays and Sundays.
+- From the first release on, Renovate adds the bumps that reach users to the changelog under `Changed`, not GitHub Actions, test tools or lock file refreshes. The release adds the numbers of their pull requests. Other pull requests don't bump dependencies.
 - GitHub Actions and base images stay on version tags, not commit SHAs or digests.
 - A dependency that Renovate doesn't track goes into the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
 - `Jellyfin.Controller`, `Jellyfin.Model`, and the Jellyfin and SDK images in `tests/run.sh` move by hand, with the Jellyfin version.

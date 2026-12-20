@@ -18,6 +18,7 @@
     "dataFileTemplate": "{{{depName}}}\t{{#if (equals datasource 'docker')}}{{{currentValue}}}{{else}}{{#if currentVersion}}{{{currentVersion}}}{{else}}{{{currentValue}}}{{/if}}{{/if}}\t{{#if (equals datasource 'docker')}}{{{newValue}}}{{else}}{{#if newVersion}}{{{newVersion}}}{{else}}{{{newValue}}}{{/if}}{{/if}}\n",
     "fileFilters": ["CHANGELOG.md"]
   },
+  "lockFileMaintenance": { "enabled": true, "commitMessagePrefix": "chore(deps):", "commitMessageAction": "refresh", "commitMessageTopic": "lock files", "schedule": ["* * * * 0,6"], "postUpgradeTasks": { "commands": [] } },
   "customManagers": [
     {
       "customType": "regex",
@@ -46,10 +47,12 @@
       "postUpgradeTasks": { "commands": [] }
     },
     {
-      "description": "Test tools reach no user, so they get no changelog line.",
+      "description": "Test tools reach no user, so they get no changelog line, and a pull request apart from the program's update of the same dependency.",
       "matchFileNames": ["tests/**"],
+      "additionalBranchPrefix": "tests-",
       "commitMessagePrefix": "ci:",
       "automerge": true,
+      "schedule": ["* * * * 0,6"],
       "postUpgradeTasks": { "commands": [] }
     },
     {
@@ -73,8 +76,8 @@
       "postUpgradeTasks": { "commands": [] }
     },
     {
-      "description": "Only a release runs these actions, so a broken bump shows up too late.",
-      "matchPackageNames": ["actions/attest", "actions/upload-artifact", "peter-evans/dockerhub-description", "softprops/action-gh-release"],
+      "description": "Pull requests don't run these actions, so a broken bump shows up only after the merge.",
+      "matchPackageNames": ["actions/attest", "actions/upload-artifact", "softprops/action-gh-release"],
       "groupName": "release actions",
       "automerge": false
     },

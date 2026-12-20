@@ -2,10 +2,8 @@ name: Shell
 
 on:
   pull_request:
-    paths: ["**.sh", .editorconfig, "**/.shellcheckrc", .github/workflows/shell.yml]
   push:
     branches: [main]
-    paths: ["**.sh", .editorconfig, "**/.shellcheckrc", .github/workflows/shell.yml]
 
 permissions:
   contents: read
@@ -19,13 +17,18 @@ jobs:
         with:
           persist-credentials: false
 
+      # Container actions only see the workspace.
+      - name: Find the scripts
+        run: bash .github/scripts/shell-scripts.sh > .git/shell-scripts
+
       - name: Lint the scripts
         uses: docker://koalaman/shellcheck-alpine:v0.12.0
         with:
           entrypoint: sh
-          args: -c "find . -name '*.sh' -not -path './.git/*' -exec shellcheck -S warning {} +"
+          args: -c "xargs -0 -r shellcheck -S warning < .git/shell-scripts"
 
       - name: Check the formatting of the scripts
-        uses: docker://mvdan/shfmt:v3.15.0
+        uses: docker://mvdan/shfmt:v3.15.0-alpine
         with:
-          args: -d .
+          entrypoint: sh
+          args: -c "xargs -0 -r shfmt -d < .git/shell-scripts"
