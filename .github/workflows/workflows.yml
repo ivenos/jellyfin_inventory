@@ -20,4 +20,4 @@ jobs:
           persist-credentials: false
 
       - name: Lint the workflows
-        uses: docker://rhysd/actionlint:1.7.12
+        uses: docker://kjanat/actionlint:1.17.1

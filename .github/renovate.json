@@ -47,7 +47,7 @@
       "postUpgradeTasks": { "commands": [] }
     },
     {
-      "description": "Test tools reach no user, so they get no changelog line, and a pull request apart from the program's update of the same dependency.",
+      "description": "Users don't get the test tools, so their updates get no changelog entry. If the program uses the same dependency, its update gets a pull request of its own.",
       "matchFileNames": ["tests/**"],
       "additionalBranchPrefix": "tests-",
       "commitMessagePrefix": "ci:",
@@ -59,6 +59,7 @@
       "matchDepTypes": ["devDependencies", "dependency-groups", "dev-dependencies"],
       "commitMessagePrefix": "ci:",
       "automerge": true,
+      "schedule": ["* * * * 0,6"],
       "postUpgradeTasks": { "commands": [] }
     },
     {
@@ -66,6 +67,7 @@
       "groupName": "Analyzers",
       "commitMessagePrefix": "ci:",
       "automerge": true,
+      "schedule": ["* * * * 0,6"],
       "postUpgradeTasks": { "commands": [] }
     },
     {
@@ -76,10 +78,11 @@
       "postUpgradeTasks": { "commands": [] }
     },
     {
-      "description": "Pull requests don't run these actions, so a broken bump shows up only after the merge.",
+      "description": "Pull requests don't run these actions, so a broken update shows up only after the merge.",
       "matchPackageNames": ["actions/attest", "actions/upload-artifact", "softprops/action-gh-release"],
       "groupName": "release actions",
-      "automerge": false
+      "automerge": false,
+      "prBodyNotes": ["⚠️ **This pull request isn't merged automatically.** These actions only run during a release, so CI can't test this update. Check the release notes before you merge."]
     },
     {
       "matchPackageNames": ["Jellyfin.Controller", "Jellyfin.Model"],

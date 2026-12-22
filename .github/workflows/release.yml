@@ -4,82 +4,118 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The new version, such as 1.5.0. Empty takes the version that the Unreleased heading names
+        description: The new version, such as 1.5.0, or the version of a tag without a published release. If empty, the version in the Unreleased heading
         required: false
         type: string
-  push:
-    tags: ["v*"]
-  release:
-    types: [released]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  queue: max
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.check.outputs.name }}
+      sha: ${{ steps.check.outputs.sha }}
+      new: ${{ steps.check.outputs.new }}
+      plugin: ${{ steps.check.outputs.plugin }}
+    steps:
+      - uses: actions/checkout@v7
+        # If this run waited for another release, github.sha doesn't include the commit of that release.
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: main
+
+      - name: Check the version
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start the release from main"
+            exit 1
+          fi
+          [ -n "$VERSION" ] || VERSION=$(sed -n 's/^## \[Unreleased\] (\(.*\))$/\1/p' CHANGELOG.md)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Enter the version, or add it to the Unreleased heading"
+            exit 1
+          fi
+          if ! grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<< "$VERSION"; then
+            echo "::error::$VERSION does not name a three part version of digits"
+            exit 1
+          fi
+          echo "plugin=$VERSION.0" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            published=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName')
+            if grep -qxF -- "v$VERSION" <<< "$published"; then
+              echo "::error::v$VERSION is published already"
+              exit 1
+            fi
+            git checkout -q "v$VERSION"
+            sh .github/scripts/changelog.sh notes "$VERSION" > /dev/null
+            echo "v$VERSION has no published release yet, so this run builds it again."
+          else
+            sh .github/scripts/changelog.sh check
+            sh .github/scripts/changelog.sh release "$VERSION"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          newest=$({ git tag -l 'v*'; echo "v$VERSION"; } | grep -v -- - | sort -V | tail -n 1)
+          if [[ $VERSION != *-* && $newest != "v$VERSION" ]]; then
+            echo "::error::$newest is newer than $VERSION"
+            exit 1
+          fi
+          echo "name=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   test:
-    if: github.event_name != 'release'
+    needs: version
     uses: ./.github/workflows/test.yml
+    with:
+      revision: ${{ needs.version.outputs.sha }}
 
   tag:
-    needs: test
-    if: github.event_name != 'release'
+    needs: [version, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-    concurrency:
-      group: release-tag-${{ github.ref }}
     outputs:
       name: ${{ steps.stamp.outputs.name }}
-      plugin: ${{ steps.version.outputs.plugin }}
+      plugin: ${{ needs.version.outputs.plugin }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ needs.version.outputs.sha }}
 
-      - name: Read the version
-        id: version
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            VERSION=$GITHUB_REF_NAME
-          fi
-          [ -n "$VERSION" ] || VERSION=$(sed -n 's/^## \[Unreleased\] (\(.*\))$/\1/p' CHANGELOG.md)
-          if [ -z "$VERSION" ]; then
-            echo "::error::Enter the version, or name it in the Unreleased heading"
-            exit 1
-          fi
-          version="${VERSION#v}"
-          printf '%s\n' "$version" \
-            | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || {
-            echo "$VERSION does not name a three part version of digits" >&2
-            exit 1
-          }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "plugin=$version.0" >> "$GITHUB_OUTPUT"
-
-      - name: Stamp the changelog and tag the commit
+      - name: Write the version to the changelog and tag the commit
         id: stamp
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ needs.version.outputs.name }}
+          NEW: ${{ needs.version.outputs.new }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            sh .github/scripts/changelog.sh notes "${GITHUB_REF_NAME#v}" > /dev/null
-            echo "name=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::A release is started from main"
-            exit 1
-          fi
-          sh .github/scripts/changelog.sh release "$VERSION"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          [ "$NEW" = true ] || exit 0
+          sh .github/scripts/changelog.sh release "${NAME#v}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git diff --quiet CHANGELOG.md || git commit -m "chore: release $VERSION" CHANGELOG.md
-          git tag -a "v$VERSION" -m "v$VERSION"
-          git push --atomic origin HEAD:main "v$VERSION"
-          echo "name=v$VERSION" >> "$GITHUB_OUTPUT"
+          refs=("$NAME")
+          if ! git diff --quiet CHANGELOG.md; then
+            git commit -m "chore: release ${NAME#v}" CHANGELOG.md
+            refs=(HEAD:main "$NAME")
+          fi
+          git tag -a "$NAME" -m "$NAME"
+          if ! git push --atomic origin "${refs[@]}"; then
+            echo "::error::main or the tags changed during this run, start the Release workflow again"
+            exit 1
+          fi
 
   release:
     needs: tag
@@ -93,6 +129,18 @@ jobs:
       NAME: ${{ needs.tag.outputs.name }}
       PLUGIN_VERSION: ${{ needs.tag.outputs.plugin }}
     steps:
+      - name: Refuse to release a version older than the newest
+        if: ${{ !contains(needs.tag.outputs.name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/") | select(contains("-") | not)')
+          newest=$(sort -V <<< "$tags" | tail -n 1)
+          if [ "$NAME" != "$newest" ]; then
+            echo "::error::$newest is newer than $NAME"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -124,58 +172,3 @@ jobs:
           files: inventory_${{ env.PLUGIN_VERSION }}.zip
           fail_on_unmatched_files: true
           draft: true
-
-  manifest:
-    if: github.event_name == 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    concurrency:
-      group: release-manifest-${{ github.ref }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-
-      - name: Add the release to manifest.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-          NOTES: ${{ github.event.release.body }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s\n' "${TAG#v}" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || {
-            echo "tag $TAG does not name a three part version of digits" >&2
-            exit 1
-          }
-          version="${TAG#v}.0"
-          url="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/inventory_$version.zip"
-          curl -fsSL --retry 5 --retry-all-errors --max-time 60 "$url" -o package.zip
-          # From the tag, not main: main may already carry the abi of the next Jellyfin.
-          abi=$(git show "$TAG:build.yaml" | sed -n 's|^targetAbi:[[:space:]]*"\(.*\)"|\1|p')
-          checksum=$(md5sum package.zip | cut -d' ' -f1)
-          rm package.zip
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          for attempt in 1 2 3; do
-            git fetch --quiet origin main
-            git reset --quiet --hard origin/main
-            python3 .github/scripts/update-manifest.py \
-              --version "$version" \
-              --target-abi "$abi" \
-              --source-url "$url" \
-              --checksum "$checksum" \
-              --timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-              --changelog="$NOTES"
-            git add manifest.json
-            git diff --staged --quiet && exit 0
-            git commit --quiet -m "chore: add $TAG to the plugin manifest"
-            git push && exit 0
-            sleep $((attempt * 10))
-          done
-          echo "manifest.json could not be pushed after three tries" >&2
-          exit 1

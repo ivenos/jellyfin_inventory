@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_call:
+    inputs:
+      revision:
+        description: The tag or commit to test. If empty, the commit of this run
+        required: false
+        type: string
   schedule:
     - cron: "0 6 * * *"
 
@@ -24,6 +29,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision }}
 
       - name: Check the formatting of the plugin
         run: >-
@@ -45,6 +51,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision }}
       - id: list
         # Inside the echo the exit status would be the echo's, and an empty matrix passes.
         run: |
@@ -63,6 +70,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision }}
 
       - env:
           TAG: ${{ matrix.jellyfin }}

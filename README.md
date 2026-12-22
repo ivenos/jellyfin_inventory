@@ -18,7 +18,14 @@ Inventory is a Jellyfin plugin that puts everything in your libraries into one s
 
 </div>
 
----
+## Features
+
+- 🎞️ Shows codecs, resolution, HDR, bitrates, languages and playback for every item
+- 👯 Finds titles you have more than once and lists the versions of a film
+- 📚 Adds what you pick to collections and playlists, or takes it out
+- 📤 Exports the table as CSV or ODS
+- 🔗 Keeps search, filters and sorting in the page address, so you can bookmark a view
+- 🌍 Available in English, German, French, Italian and Spanish
 
 ## Installation
 
@@ -43,26 +50,14 @@ Manual install: unpack the [latest release](https://github.com/ivenos/jellyfin_i
 | Subtitles | Subtitle tracks, Subtitle languages |
 | Playback | Last played, Last played (all users), Plays, Plays (all users), Fully played, Fully played by |
 
-- Name sorts by the sort title, else without a leading The, A or An.
-- `SortRemoveWords` in the server's `system.xml` changes these words.
-- Each tab offers the columns it can fill, plus any chosen before.
-- A filter on a column the tab cannot fill is dimmed there and does not apply.
-- A search shows the show, album or book in front of what it finds below them.
-- Films, episodes, music videos and videos in several versions open to them.
-- Where versions differ, a row shows Mixed.
-- Where quality differs, a row shows the lowest with a plus, such as 720p+.
-- HDR shows SDR, HDR10, HDR10+, HLG or Dolby Vision, with the layer Dolby Vision falls back on in brackets.
-- Audio and subtitle languages show the code Jellyfin keeps for them, such as deu for ger, de, de-DE, German and Deutsch. Variants Jellyfin keeps apart, such as pt-br, stay apart.
-- Duplicates counts other items of the tab with the same title.
-- Which tab offers which column, and how Duplicates matches, is in the [column reference](docs/columns.md).
+Each tab offers the columns it can fill. The [column reference](docs/columns.md) explains how they are filled, sorted and filtered.
 
-## API
+## Documentation
 
-Endpoints, parameters and filters are in the [API reference](docs/api.md).
-
-## Contributing
-
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to contribute and how the project is maintained.
+- [Columns](docs/columns.md): which tab has which column, and what the values mean
+- [API](docs/api.md): endpoints, parameters and filters
+- [Architecture](docs/architecture/README.md): how the Inventory plugin works, its goals and its decisions
+- [Contributing](CONTRIBUTING.md): how to contribute and how the project is maintained
 
 ## License
 

@@ -1,0 +1,64 @@
+name: Manifest
+
+on:
+  release:
+    types: [released]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manifest-${{ github.ref }}
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Add the release to manifest.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.body }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<< "${TAG#v}" || {
+            echo "tag $TAG does not name a three part version of digits" >&2
+            exit 1
+          }
+          version="${TAG#v}.0"
+          url="${{ github.server_url }}/${{ github.repository }}/releases/download/$TAG/inventory_$version.zip"
+          curl -fsSL --retry 5 --retry-all-errors --max-time 60 "$url" -o package.zip
+          # From the tag, not main: main may already carry the abi of the next Jellyfin.
+          abi=$(git show "$TAG:build.yaml" | sed -n 's|^targetAbi:[[:space:]]*"\(.*\)"|\1|p')
+          checksum=$(md5sum package.zip | cut -d' ' -f1)
+          rm package.zip
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main
+            git reset --quiet --hard origin/main
+            python3 .github/scripts/update-manifest.py \
+              --version "$version" \
+              --target-abi "$abi" \
+              --source-url "$url" \
+              --checksum "$checksum" \
+              --timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --changelog="$NOTES"
+            git add manifest.json
+            git diff --staged --quiet && exit 0
+            git commit --quiet -m "chore: add $TAG to the plugin manifest"
+            git push && exit 0
+            sleep $((attempt * 10))
+          done
+          echo "manifest.json could not be pushed after three tries" >&2
+          exit 1

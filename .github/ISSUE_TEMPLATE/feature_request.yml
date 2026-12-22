@@ -5,15 +5,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [decisions](https://github.com/ivenos/jellyfin_inventory/blob/main/docs/decisions/README.md) first. Reopening one needs a case it gets wrong.
+        Check the [goals, non-goals and decisions](https://github.com/ivenos/jellyfin_inventory/blob/main/docs/architecture/README.md) first. To reopen a decision, describe a concrete case where it causes a problem.
 
-        Wait for the maintainer's go-ahead here before you open a pull request.
+        Open a pull request once the maintainer agrees here.
 
   - type: textarea
     id: problem
     attributes:
       label: What problem does this solve?
-      description: Describe the limitation or use case that motivated this request.
+      description: Describe what you want to do and what stops you.
     validations:
       required: true
 

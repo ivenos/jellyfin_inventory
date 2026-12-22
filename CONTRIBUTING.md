@@ -6,31 +6,29 @@ Everyone here follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ### Issues
 
-- Ask questions with the Question form.
 - Report security issues privately, as [SECURITY.md](.github/SECURITY.md) describes.
-- Read the [decisions](docs/decisions/README.md) before you propose a change.
-- Bigger changes, new features and anything that touches a decision start as an issue. Wait for the maintainer's go-ahead there before you open a pull request.
-- A declined request is closed as not planned. It gets a row in the decisions if others would likely propose it again.
+- Read the [goals, non-goals and decisions](docs/architecture/README.md) before you propose a change.
+- Open an issue first for new features, bigger changes and changes to a decision. Open the pull request once the maintainer agrees.
 
 ### Pull requests
 
-- Small fixes go straight to a pull request.
-- One concern per pull request, with tests and a changelog entry for behavior changes.
+- Small fixes don't need an issue.
+- A pull request changes one thing. If it changes behavior, it includes tests and a changelog entry.
 - At most five open pull requests per person. Drafts don't count.
-- Only the author of a pull request and the maintainer commit to it.
+- Only you and the maintainer add commits to your pull request.
 - `sh tests/run.sh`, `dotnet format --verify-no-changes` and `ruff format --check` must pass.
-- Fill in the pull request template. The test plan names the media types you exercised. Aggregation changes need a series or a season, not only movies.
+- Fill in the pull request template.
 - Pull requests are squash-merged. The title becomes the commit subject, so it follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 - Tick the [Contributor License Agreement](.github/CLA.md) box in the pull request description.
 
 ### AI tools
 
-- AI tools are fine.
-- You understand the problem, what your change does and why it's built that way.
+- You can use AI tools.
+- Submit only changes you understand: the problem, what the change does and why it's built that way.
 - Read and correct everything a tool wrote before you submit it.
-- No autonomous agents. Every issue, pull request and comment is posted by a person, or by a tool that person told to post it.
-- Fill in "AI assistance" in the pull request template, with "None" if you used no AI.
-- Commits name no co-authors besides the author of the pull request and the maintainer.
+- No autonomous agents. A person posts every issue, pull request and comment, or tells a tool to post it.
+- Fill in "AI assistance" in the pull request template. If you didn't use AI, write "None".
+- Only you and the maintainer can be co-authors of a commit.
 
 ## Development
 
@@ -60,6 +58,7 @@ sh tests/run.sh --keep         # leave the server up to click through
 - It needs Docker, python3, curl and the npm registry.
 - `PORT` gives a run its own container and working directory. Runs side by side share the build, so all but one take `--no-build`.
 - CI runs it once per major and minor Jellyfin release from `targetAbi` in `build.yaml` on, as listed by `tests/versions.py`. The same sweep locally: `for v in $(python3 tests/versions.py); do JELLYFIN_IMAGE=jellyfin/jellyfin:$v sh tests/run.sh; done`
+- The compatibility tests always include the newest version of Jellyfin, without a waiting period.
 - There are no unit tests on the server side. `tests/page.mjs` renders the page in jsdom against the answers the same run recorded.
 - Formatting:
 
@@ -77,27 +76,27 @@ ruff format --check
 - XML documentation on public types and members, one type per file, named after it.
 - An attribute the scan did not record is null, not zero.
 - American English in code, comments, tests and docs.
-- A comment records only what the code can't show, in one or two lines.
+- Comment only what the code can't show, in one or two lines.
 - Scripts that a workflow or the maintainer runs live in `.github/scripts/`.
 
 ### Docs
 
 - Write for someone who uses the project. Every sentence helps them install, use or configure it.
-- The README covers what the project does, how to install it and how to use it. The full reference, such as every option or the API, lives in `docs/<topic>.md`, and the README links it. A reference that is short and is the usage itself stays in the README.
-- The reference describes what each option does, without recommendations or claims like "better". The feature list may name what the project can do.
-- Short bullets in plain words, one fact each. No subordinate clauses and no comparisons with other software.
-- A rule is stated once, without its reasons.
-- A pull request changes only the docs its change makes wrong or incomplete. Rewording and new sections go in pull requests of their own.
+- The README takes a new user from the installation to normal use. No step needs something that only a later section explains.
+- Its sections come in this order: Features, Installation, Usage, Configuration or Environment variables, sections only this project has, Documentation, License. Leave out the ones the project doesn't need, except the last two.
+- Settings go in the README if one table covers them. Otherwise the README links the page that describes them.
+- Special cases and long references go in `docs/<topic>.md`. Documentation in the README links these pages, first what most users need, then special cases, then Architecture and Contributing.
+- Short bullets in plain words, one fact each, stated once. No reasons, no recommendations and no comparisons with other software.
+- Change only the docs that your change makes wrong or incomplete. Open a separate pull request to reword something or add other sections.
 - One line per paragraph or list item, no hard wraps.
-- Links to files in this repository and image paths are relative.
-- Link a project or tool at its first mention on each page.
+- Links to files in this repository and image paths are relative. Link a project or tool at its first mention on each page.
 
 ### Adding a column
 
 - The field on `InventoryRow`, the line that fills it in `InventoryService`, and the entry in `Columns`, made with `Listing` if it lists several values and `MediaTypes` if not every tab can fill it.
 - A line in `Fold` if it rolls up to a series, an album or a book, or in `FoldPlayback` or `FoldEveryone` if it is read per user.
 - `column.<key>` in every file under `Strings/` and its English name in the README table, in the row of its group, and in `docs/columns.md` if not every tab offers it.
-- A column that is not in the README does not exist.
+- Document every column in the README.
 - Keys are fixed once released.
 
 ### Translations
@@ -130,7 +129,7 @@ Everything under `demo/` belongs to one sample library, which the README animati
 ### Commits
 
 - Conventional Commits with a short imperative subject.
-- A commit that does more than one thing lists its changes in the body, under the changelog section names as plain words. Changes to CI and tests are listed there too:
+- If a commit changes several things, list them in the body under the names of the changelog sections, without Markdown headings. Include changes to CI and tests:
 
 ```
 Added
@@ -146,19 +145,17 @@ Fixed
 ### Changelog
 
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with the sections in the order Security, Removed, Changed, Deprecated, Fixed, Added.
-- Every commit that changes something for users adds its entry under `Unreleased`. CI, tests and refactoring stay out.
-- The `Unreleased` heading can name the next version, such as `## [Unreleased] (1.2.0)`. It is higher than the last release. A release then takes only that version.
+- Every commit that changes something for users adds an entry under `Unreleased`. Changes to CI, tests and internal code get none.
 - An entry is one short sentence in plain words that anyone understands. Details belong in the README.
-- What users have to act on after an update starts with `**Breaking:**` and goes under `Changed` or `Removed`.
-- An entry that goes back to an issue or a pull request ends with its number: `(#12)`. The release turns the numbers into links.
-- No emojis or arrow characters. Versions are joined with `->`.
+- If users have to do something after an update, the entry starts with `**Breaking:**` and goes under `Changed` or `Removed`.
+- If an entry comes from an issue or a pull request, it ends with the number: `(#12)`. The release turns the numbers into links.
 - `sh .github/scripts/changelog.sh check` checks the format.
 
 ### Coding agents
 
 - AGENTS.md is this file. Don't add CLAUDE.md, GEMINI.md or agent skills to the repository.
-- Read the [decisions](docs/decisions/README.md) first, and the linked file of each decision your change touches.
-- If your task goes against a decision, tell the user which one and check whether you bring a case or finding it doesn't cover. Name that case in the pull request.
+- Read the [goals, non-goals and decisions](docs/architecture/README.md) first. If a goal or decision that affects your change links a file, read that file too.
+- If your task goes against a non-goal or a decision, tell the user which one. Look for a concrete case where it causes a problem, and describe that case in the pull request.
 - Run the commands under Tests. Report what failed or didn't run.
 - Fill in "AI assistance" with the tool, the model and what you wrote. The user checks it before submitting.
 - Leave the boxes under Checklist and Contributor License Agreement to the user.
@@ -166,23 +163,23 @@ Fixed
 
 ## Maintenance
 
-### Decisions
+### Architecture
 
-- Every decision is a row in [docs/decisions/README.md](docs/decisions/README.md). IDs count up from ADR-0001.
-- A row records a decision that rules out a change someone would likely propose. What the code, the README or the docs already show gets no row.
-- A decision with weighed options or consequences for the design also gets a file `NNNN-title-with-dashes.md` in the [MADR 4.0.0 minimal format](https://github.com/adr/madr/blob/4.0.0/template/adr-template-minimal.md). Its row links the file, with the file's title as link text.
-- A row that gets a file keeps its ID.
-- Decisions aren't rewritten. A change of course gets a new ID, and the old row reads `Replaced by ADR-NNNN. ~~old decision~~`.
-- A decision is discussed in its issue and lands with the pull request that implements it.
-- A decision that goes back to an issue or a pull request ends with its number, linked with the full URL: `([#12](https://github.com/ivenos/jellyfin_inventory/issues/12))`.
-- `sh .github/scripts/decisions.sh` checks the table against the files.
+- [docs/architecture/README.md](docs/architecture/README.md) describes how the project works, its goals, its non-goals and its decisions. It always shows the current state: a pull request that changes a decision also updates its text, and decisions that no longer apply are removed.
+- A non-goal is a whole area the project leaves out. A decision is a single change the project won't make, although someone is likely to propose it. Don't list what the code, the README or the docs already show.
+- If a goal or decision needs a longer explanation, it also gets its own file, `docs/architecture/<topic>.md`. The README there sums it up and links the file. The file starts with what applies. `## Rationale and alternatives` gives the reasons and compares the other options, and `## Drawbacks` lists the disadvantages.
+- If a decision comes from an issue or a pull request, it ends with the number, linked with the full URL: `([#12](https://github.com/ivenos/jellyfin_inventory/issues/12))`.
+- To refer to a line of `docs/architecture/README.md` in an issue, pull request or review, use a permalink. `gh browse docs/architecture/README.md:12 --commit -n` prints one.
 
 ### Releases
 
-- Run the Release workflow with the new version, such as `1.5.0`, or leave it empty to take the version that the `Unreleased` heading names. It runs the tests, turns `Unreleased` into that version, tags the commit and builds a draft release with the plugin archive and the notes from `CHANGELOG.md`.
-- A tag pushed by hand builds the draft too, from the section of its version.
+- To make a release, run the Release workflow and enter the new version. It has to be higher than the last release.
+- If you enter no version, the workflow takes it from the `Unreleased` heading, written as `## [Unreleased] (1.2.0)`. If the heading names a version, only that version can be released.
+- The workflow runs the tests, turns `Unreleased` into the new version, tags the commit and creates a draft release with the plugin archive and the notes from `CHANGELOG.md`.
+- If a run failed or you pushed a tag by hand, the tag has no release yet. Re-run the failed jobs, or run the Release workflow with the version of the tag.
+- The workflow refuses a tag that is older than the newest release.
 - A version that is not three numbers is refused.
-- GitHub keeps a signed build provenance of the plugin archive.
+- The plugin archive has a signed record of the commit and workflow that built it.
 - Publishing the draft adds the version to `manifest.json`, with the release notes as its changelog. Publishing it as a pre-release does not.
 - Notes edited after publishing, and a release that is deleted, reach `manifest.json` by hand.
 - Rebuild the README animation before every release.
@@ -190,16 +187,11 @@ Fixed
 
 ### Dependencies
 
-- [Renovate](https://docs.renovatebot.com/) opens the bumps and the fixes for known vulnerabilities. [Dependabot](https://docs.github.com/en/code-security/dependabot) stays off.
-- Renovate merges every update on its own once CI passes, except for these, which the maintainer merges:
-  - major updates, other than those of [GitHub Actions](https://docs.github.com/en/actions) and of tools that only build or test
-  - minor updates of the base image, other than those of `alpine`
-  - updates of `actions/attest`, `actions/upload-artifact` and `softprops/action-gh-release`
-  - a package that replaces another
-- Renovate opens lock file maintenance and updates of test tools only on Saturdays and Sundays.
-- From the first release on, Renovate adds the bumps that reach users to the changelog under `Changed`, not GitHub Actions, test tools or lock file refreshes. The release adds the numbers of their pull requests. Other pull requests don't bump dependencies.
-- GitHub Actions and base images stay on version tags, not commit SHAs or digests.
-- A dependency that Renovate doesn't track goes into the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
+- [Renovate](https://docs.renovatebot.com/) opens pull requests for updates and for known vulnerabilities. [Dependabot](https://docs.github.com/en/code-security/dependabot) stays off.
+- Renovate merges most updates on its own once CI passes. `.github/renovate.json` lists the ones the maintainer merges.
+- After the first release, Renovate adds updates that affect users to the changelog under `Changed`. Don't update dependencies in other pull requests.
+- [GitHub Actions](https://docs.github.com/en/actions) and base images use version tags, not commit SHAs or digests.
+- If Renovate doesn't track a dependency, add its update to the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
 - `Jellyfin.Controller`, `Jellyfin.Model`, and the Jellyfin and SDK images in `tests/run.sh` move by hand, with the Jellyfin version.
 
 ### Jellyfin versions

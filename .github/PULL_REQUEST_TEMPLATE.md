@@ -2,7 +2,7 @@
 
 ## Summary
 
-<!-- What changes for users and why. Link the issue, such as "Closes #12". -->
+<!-- What changes for users and why. Link the issue with "Closes #" and its number. -->
 
 ## Test plan
 
@@ -10,15 +10,15 @@
 
 ## AI assistance
 
-<!-- Required for outside contributions. Using AI is fine, leaving it out isn't. Without AI, write "None" under Tools and models and leave the rest empty. -->
+<!-- Required for outside contributions. You can use AI, but you have to say so. Without AI, write "None" under Tools and models and leave the rest empty. -->
 
-- Tools and models: <!-- e.g. Claude Code with Claude Opus 5.5, or None -->
-- What the AI did: <!-- e.g. wrote the parser, its tests and this description -->
-- What you checked or changed yourself: <!-- e.g. rewrote the error handling, checked the Series tab with a season of mixed versions -->
+- Tools and models:
+- What the AI did:
+- What you checked or changed yourself:
 
 ## Checklist
 
-- [ ] One concern per pull request
+- [ ] This pull request changes one thing
 - [ ] I understand the problem, what this change does and why it's built this way
 - [ ] Tests added for the behavior that changed
 - [ ] An entry under `Unreleased` in `CHANGELOG.md` for what users will notice

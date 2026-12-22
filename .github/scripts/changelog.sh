@@ -1,11 +1,11 @@
 #!/bin/sh
-# Keeps CHANGELOG.md: its format check, a dependency line for Renovate, the stamp of a release, and its release notes.
+# Checks the format of CHANGELOG.md, adds dependency updates, turns Unreleased into a release and prints release notes.
 set -eu
 
 FILE="${CHANGELOG:-CHANGELOG.md}"
 
 die() {
-    echo "changelog: $*" >&2
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error::$*" >&2; else echo "changelog: $*" >&2; fi
     exit 1
 }
 
@@ -276,7 +276,11 @@ notes() {
 check() {
     # shellcheck disable=SC2016
     LC_ALL=C awk '
-        function fail(at, text) { print "changelog: line " at " of " FILENAME ": " text > "/dev/stderr"; failed = 1 }
+        function fail(at, text) {
+            if (ENVIRON["GITHUB_ACTIONS"] != "") printf "::error file=%s,line=%d::%s\n", FILENAME, at, text > "/dev/stderr"
+            else print "changelog: line " at " of " FILENAME ": " text > "/dev/stderr"
+            failed = 1
+        }
         function finish() { if (type != "" && !entries) fail(heading, "\"" type "\" has no entries") }
         function settle() { if (release != "" && !listed) fail(at[release], "release " release " has no entries"); release = "" }
         function higher(a, b,    x, y, i) {
@@ -312,7 +316,7 @@ check() {
             next
         }
         type == "" {
-            if (/^- /) fail(NR, "an entry goes under a section such as Added or Fixed")
+            if (/^- /) fail(NR, "an entry goes under one of the sections, not directly under the release")
             next
         }
         !/^- [^ ]/ { fail(NR, "an entry is one line that starts with \"- \""); next }
@@ -320,7 +324,7 @@ check() {
             entries++
             if (index($0, "**Breaking:**") && index($0, "- **Breaking:** ") != 1) fail(NR, "**Breaking:** starts the entry")
             else if (index($0, "**Breaking:**") && type != "Changed" && type != "Removed") fail(NR, "a breaking change goes under Changed or Removed")
-            if ($0 ~ /\360|\342(\206|\207|\214\232|\214\233|\217|\227\275|\227\276|[\230-\237]|\244|\245|\254|\255|\256|\257)|\357\270\217/) fail(NR, "no emojis or arrows, versions take ->")
+            if ($0 ~ /\360|\342(\206|\207|\214\232|\214\233|\217|\227\275|\227\276|[\230-\237]|\244|\245|\254|\255|\256|\257)|\357\270\217/) fail(NR, "no emojis or arrows, write -> between versions")
         }
         END {
             if (unreleased) finish()

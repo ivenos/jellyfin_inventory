@@ -13,7 +13,7 @@ Only the latest release gets security fixes.
 
 ## Verifying a release
 
-GitHub keeps a signed build provenance of the files attached to a release, not of the source code archives GitHub adds. Check a file with [GitHub CLI](https://cli.github.com/):
+Each file attached to a release has a signed record of the commit and workflow that built it. The source code archives that GitHub adds have none. Check a file with [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify <file> -R ivenos/jellyfin_inventory
