@@ -21,6 +21,11 @@ public class InventoryRow
     public Guid? ParentId { get; set; }
 
     /// <summary>
+    /// Gets or sets the item the row is a version of, or null if it is none.
+    /// </summary>
+    public Guid? VersionOf { get; set; }
+
+    /// <summary>
     /// Gets or sets the id of the outermost item of the tab, so a series totals its episodes and not its seasons.
     /// </summary>
     public Guid? AncestorId { get; set; }
@@ -287,6 +292,11 @@ public class InventoryRow
     /// Gets how many users have played the item to the end, or null where nobody's playback was read.
     /// </summary>
     public int? PlayedByCount => PlayedBy?.Count;
+
+    /// <summary>
+    /// Gets or sets the paths of the other folders of a show or season Jellyfin merges, or none where it is kept in one.
+    /// </summary>
+    public IReadOnlyList<string> Folders { get; set; } = [];
 
     /// <summary>
     /// Gets or sets the rows of the versions of an item that are listed as no item of their own, the one

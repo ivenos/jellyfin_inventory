@@ -126,12 +126,14 @@ body {
 .demoBar {
     position: fixed;
     inset: 0 0 auto 240px;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: .6em;
     box-sizing: border-box;
     height: 48px;
     padding: 0 1em;
+    background: var(--jf-palette-background-default);
     color: var(--jf-palette-text-primary);
 }
 
@@ -181,6 +183,7 @@ body {
 }
 
 #demoView {
+    isolation: isolate;
     position: absolute;
     inset: 48px 0 0 240px;
 }
@@ -300,6 +303,7 @@ body {
 #demoToast {
     position: fixed;
     inset: auto 1em 1.5em;
+    z-index: 3;
     width: fit-content;
     max-width: 30em;
     margin: 0 auto;

@@ -8,11 +8,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A show kept in several folders of a library, such as on two drives, is one row when Jellyfin merges it, and so are its seasons.
 - Audio and subtitle languages spelled differently, such as ger, de, de-DE, German and Deutsch, count as one language.
+- The search and the contains filters ignore accents, so Amelie finds Amélie.
+- Select all keeps the rows ticked in an earlier search.
+- Selecting a version of a film selects the film.
+- A playlist takes the rows of Select all in the order the table is sorted by.
+- Dates follow the date time locale in Jellyfin's display settings.
+- The API answers 422 to an `All` that finds no row. A row in `Items` always carries its `name`.
+
+### Fixed
+
+- An audiobook folder such as Disc １, with a full-width digit, stopped the whole page from loading.
+- An album in folders such as CD1 and CD2 whose files name no disc opened with the tracks of its discs mixed.
+- A show added to a playlist while Jellyfin still scans it went in without some of its episodes.
+- A renamed library kept its old name in the table until the next scan.
+- Authors, narrators and play counts could stay out of date after a scan.
+- A table expanded to seasons, episodes or tracks jumped to another place after a column or selection change.
+- Expanding a large library in Safari froze the page for several seconds.
+- The export menu opened off the screen on small phones.
+- Text typed into the search box while the page loads is kept.
+- Versions with a label in square brackets, such as [1080p], lost the opening bracket, and those in parts kept the word Part in their name.
+- Search results named after their show, such as Star Trek - Picard S01E01, no longer name it twice.
+- The Spanish subtitle languages column uses the plural.
+- Titles stand level with the rest of their row in tables with rows to expand.
+- An export right after a column change has the new columns.
+- An episode selected in the tree counted twice after Select all in a filtered table.
+- The footer counted a film, and with a filter its runtime, once per version.
+- On a phone, a tab opened after a swipe to the right started without its first column, the names.
+- A search that failed to load dropped the selection.
+- The expand level and the column list go back when their request fails.
+- The selected tab, the export menu and the place a dragged column lands stand out in high contrast themes.
+- Filters take numbers in the digits of any script, such as Arabic or Hindi, and in Indian grouping.
+- Films in a [boxset] folder of a library disappeared from Jellyfin once the plugin added another film to that collection. It is no longer offered.
+- A film removed from a collection could stay in it after two of its films were merged into versions.
+- A film grouped with a version in another folder of the same library was listed and counted twice on Jellyfin 12.1 and later.
+- The Playlists column and its filter left out every version of a film but the first.
+- A version added to a film already played was listed as not played.
+- The path column sorts films kept in several versions to the end, like every other column.
+- Very long names without spaces wrap instead of stretching the table.
+- Screen readers name each row by its title, whichever columns are shown.
 
 ### Added
 
 - The plugin archive of each release carries a signed record of its build.
+- The API has `Targets/Listed`, `TotalItems` and `VersionOf` in `Items`, and `SortBy` and `Descending` in `All`.
 
 ## [1.4.0] - 2026-11-20
 

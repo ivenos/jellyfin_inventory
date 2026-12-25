@@ -63,7 +63,7 @@ Parasite	2019	132	kor	Comedy, Drama, Thriller
 Raiders of the Lost Ark	1981	115	eng	Action, Adventure
 Inglourious Basterds	2009	153	eng	Comedy, Drama, History
 The Departed	2006	151	eng	Crime, Thriller, Drama
-Life Is Beautiful	1997	116	deu	Comedy, Drama
+Life Is Beautiful	1997	116	ita	Comedy, Drama
 No Country for Old Men	2007	122	eng	Crime, Thriller, Drama
 Lawrence of Arabia	1962	216	eng	Drama, Adventure, War
 Captain America: The First Avenger	2011	124	eng	Action, Adventure, Science Fiction
@@ -212,7 +212,7 @@ The Amazing Spider-Man 2	2014	142	eng	Action, Science Fiction, Thriller
 Fantastic Beasts and Where to Find Them	2016	133	eng	Adventure, Drama, Family
 Suicide Squad	2016	123	eng	Action, Adventure, Crime
 Arrival	2016	116	eng	Drama, Mystery, Science Fiction
-Apocalypto	2006	139	eng	Drama, History
+Apocalypto	2006	139	myn	Drama, History
 The Lost World: Jurassic Park	1997	129	eng	Action, Adventure, Science Fiction
 Indiana Jones and the Kingdom of the Crystal Skull	2008	123	eng	Adventure, Action
 12 Monkeys	1995	131	eng	Science Fiction, Crime
@@ -222,7 +222,7 @@ Annie Hall	1977	93	eng	Comedy, Drama, Romance
 The Last Samurai	2003	154	eng	Action, Adventure, Drama
 The Matrix Revolutions	2003	129	eng	Action, Science Fiction
 The Aviator	2004	170	eng	Drama, History, Adventure
-A Fistful of Dollars	1964	99	eng	Western, Action
+A Fistful of Dollars	1964	99	ita	Western, Action
 Goldfinger	1964	109	eng	Action
 Fun and Fancy Free	1947	73	eng	Action, Animation, Comedy
 Batman	1989	126	eng	Action, Crime
@@ -236,7 +236,7 @@ Midnight in Paris	2011	94	eng	Fantasy, Science Fiction, Comedy
 American History X	1998	114	eng	Crime, Drama
 Mary Poppins	1964	140	eng	Action, Animation, Comedy
 The Last Emperor	1987	165	eng	Drama, History
-The Seventh Seal	1957	96	eng	Drama, Fantasy, History
+The Seventh Seal	1957	96	swe	Drama, Fantasy, History
 Blood Diamond	2006	143	eng	Action, Adventure, Drama
 Unforgiven	1992	131	eng	Crime, Drama, Western
 X-Men	2000	104	eng	Action, Fantasy, Science Fiction
@@ -326,7 +326,7 @@ Who Framed Roger Rabbit	1988	100	eng	Action, Animation, Comedy
 You Only Live Twice	1967	117	eng	Action, Adventure, Thriller
 Her	2013	126	eng	Comedy, Science Fiction, Drama
 Melody Time	1948	75	eng	Action, Animation, Family
-La Dolce Vita	1960	174	eng	Comedy, Drama
+La Dolce Vita	1960	174	ita	Comedy, Drama
 Monty Python’s Life of Brian	1979	94	eng	Comedy
 Scream	1996	111	eng	Horror, Comedy, Mystery
 Live Free or Die Hard	2007	128	eng	Action, Thriller
@@ -365,7 +365,7 @@ The Great Gatsby	2013	142	eng	Drama, History, Romance
 Dune	1984	137	eng	Action
 Heat	1995	171	eng	Crime, Thriller, Drama
 Modern Times	1936	99	eng	Comedy, Drama, Romance
-The Passion of the Christ	2004	127	eng	Drama, History, Adventure
+The Passion of the Christ	2004	127	arc	Drama, History, Adventure
 Barry Lyndon	1975	184	eng	Drama, History, War
 Everything Everywhere All at Once	2022	139	eng	Action, Comedy, Drama
 Minions: The Rise of Gru	2022	90	eng	Action, Comedy, Family
@@ -456,7 +456,7 @@ X-Men Origins: Wolverine	2009	107	eng	Action, Science Fiction
 The Elephant Man	1980	124	eng	Drama
 Die Hard with a Vengeance	1995	131	eng	Action, Crime, Thriller
 Last Tango in Paris	1972	129	eng	Drama, Romance
-All About My Mother	1999	104	eng	Comedy, Drama
+All About My Mother	1999	104	spa	Comedy, Drama
 Night at the Museum	2006	105	eng	Action, Comedy, Fantasy
 On Her Majesty's Secret Service	1969	142	eng	Action, Adventure, Crime
 Solaris	1972	160	rus	Science Fiction, Adventure, Drama
@@ -489,7 +489,7 @@ Bruce Almighty	2003	101	eng	Comedy, Drama, Fantasy
 Philadelphia	1993	125	eng	Drama
 The Thing	1982	109	eng	Horror, Science Fiction, Thriller
 The Twilight Saga: Eclipse	2010	124	eng	Horror, Drama, Fantasy
-The 400 Blows	1959	99	eng	Crime, Drama
+The 400 Blows	1959	99	fra	Crime, Drama
 Wings	1927	141	eng	Action, Drama, Romance
 West Side Story	1961	150	eng	Crime, Drama, Music
 Mission: Impossible III	2006	126	eng	Action, Adventure, Thriller
@@ -611,11 +611,11 @@ Resident Evil: Apocalypse	2004	94	eng	Horror, Science Fiction, Action
 Finding Neverland	2004	97	eng	Drama, Fantasy
 The Expendables 2	2012	103	eng	Action, Thriller
 A Streetcar Named Desire	1951	120	eng	Drama
-Breathless	1960	87	eng	Crime, Drama
+Breathless	1960	87	fra	Crime, Drama
 The Descendants	2011	115	eng	Drama, Comedy
 The Mission	1986	126	eng	Drama, History
 Easy Rider	1969	95	eng	Adventure, Drama
-Letters from Iwo Jima	2006	141	eng	Drama, History, War
+Letters from Iwo Jima	2006	141	jpn	Drama, History, War
 Changeling	2008	140	eng	Crime, Drama, Mystery
 Big Fish	2003	120	eng	Fantasy, Comedy, Drama
 Lolita	1962	152	eng	Drama, Comedy, Romance
@@ -655,7 +655,7 @@ Hobbs & Shaw	2019	137	eng	Action, Thriller
 Shang-Chi and the Legend of the Ten Rings	2021	132	eng	Action
 Dersu Uzala	1975	141	rus	Drama, Adventure
 The Wild Bunch	1969	145	eng	Action, Crime, Western
-Taare Zameen Par	2007	165	eng	Drama, Family, Music
+Taare Zameen Par	2007	165	hin	Drama, Family, Music
 Divergent	2014	139	eng	Science Fiction, Action, Adventure
 The Diamond Arm	1969	94	rus	Comedy, Adventure, Crime
 Boyhood	2014	163	eng	Drama
@@ -664,7 +664,7 @@ Alice Through the Looking Glass	2016	113	eng	Fantasy
 Mission: Impossible - Rogue Nation	2015	131	eng	Action, Thriller
 Alita: Battle Angel	2019	122	eng	Science Fiction, Action
 Roma	2018	135	spa	Drama
-In the Mood for Love	2000	98	eng	Drama, Romance
+In the Mood for Love	2000	98	zho	Drama, Romance
 Terms of Endearment	1983	132	eng	Comedy, Drama, Romance
 Never Say Never Again	1983	134	eng	Action
 Sabrina	1954	113	eng	Comedy, Drama, Romance
@@ -784,16 +784,16 @@ Cruella	2021	134	eng	Adventure, Comedy, Crime
 Darkest Hour	2017	125	eng	Drama, War
 The Last of the Mohicans	1992	112	eng	Drama, Romance, War
 Midnight Express	1978	121	eng	Crime, Drama
-The Reluctant Dragon	1941	72	eng	
+The Reluctant Dragon	1941	72	eng	Animation, Comedy, Family
 The Last King of Scotland	2006	121	eng	Drama
-La Vie en Rose	2007	140	eng	Drama, Music
+La Vie en Rose	2007	140	fra	Drama, Music
 Prince of Persia: The Sands of Time	2010	116	eng	Action, Adventure, Fantasy
 28 Days Later	2002	113	eng	Science Fiction, Horror, Action
 Rambo	2008	90	eng	Action, Drama, Horror
 Yes Man	2008	104	eng	Comedy, Romance
 The Discreet Charm of the Bourgeoisie	1972	96	fra	Comedy, Drama, Fantasy
 Frankenstein	1931	71	eng	Horror, Science Fiction
-The Leopard	1963	183	deu	Drama
+The Leopard	1963	183	ita	Drama
 Kuch Kuch Hota Hai	1998	178	hin	Drama, Comedy, Romance
 The Evil Dead	1981	85	eng	Horror, Drama, Fantasy
 King Arthur	2004	126	eng	History, Action, Adventure
@@ -833,12 +833,12 @@ Cat on a Hot Tin Roof	1958	104	eng	Drama
 Misery	1990	103	eng	Horror, Thriller, Crime
 Escape from Alcatraz	1979	112	eng	Action, Crime, Drama
 The 39 Steps	1935	86	eng	Action, Crime, Drama
-Andrei Rublev	1966	185	ita	Drama, History
+Andrei Rublev	1966	185	rus	Drama, History
 John Wick: Chapter 4	2023	169	eng	Action, Crime, Adventure
 Mississippi Burning	1988	127	eng	Crime, Drama
 Knives Out	2019	130	eng	Comedy, Crime, Drama
 The SpongeBob Movie: Sponge Out of Water	2015	93	eng	Adventure, Animation, Action
-Blue Is the Warmest Colour	2013	179	eng	Drama, Romance
+Blue Is the Warmest Colour	2013	179	fra	Drama, Romance
 Jupiter Ascending	2015	127	eng	Action, Adventure, Science Fiction
 Blade	1998	120	eng	Horror, Action, Crime
 The Hunger Games: Mockingjay - Part 1	2014	123	eng	Action, Drama, Science Fiction
@@ -873,7 +873,7 @@ Gentlemen Prefer Blondes	1953	88	eng	Comedy, Drama, Music
 The Transporter	2002	92	eng	Action, Crime, Thriller
 Rush Hour 2	2001	92	eng	Action, Comedy
 The Mirror	1975	108	rus	Drama
-Two Women	1960	100	deu	Drama, War
+Two Women	1960	100	ita	Drama, War
 Déjà Vu	2006	126	eng	Action, Science Fiction, Thriller
 Dirty Dancing	1987	100	eng	Drama, Music, Romance
 Legends of the Fall	1994	128	eng	Drama, Romance, War
@@ -934,7 +934,6 @@ Waterworld	1995	136	eng	Science Fiction, Action
 I Know What You Did Last Summer	1997	100	eng	Horror, Thriller
 Shooter	2007	121	eng	Action, Mystery, Thriller
 Ordinary People	1980	124	eng	Drama
-Deep Throat	1972	61	eng	Comedy
 Australia	2008	166	eng	Drama, Romance, War
 The Lone Ranger	2013	149	eng	Action, Adventure, Comedy
 Snow White and the Huntsman	2012	127	eng	Fantasy, Action, Drama
@@ -1012,7 +1011,7 @@ The Wrestler	2008	105	eng	Drama
 About Schmidt	2002	125	eng	Comedy, Drama
 Zero Dark Thirty	2012	157	eng	Action, Drama, Thriller
 What Women Want	2000	127	eng	Comedy, Fantasy, Romance
-Wings of Desire	1987	128	eng	Drama, Fantasy
+Wings of Desire	1987	128	deu	Drama, Fantasy
 Knowing	2009	121	eng	Action, Mystery, Science Fiction
 21 Jump Street	2012	109	eng	Action, Comedy, Crime
 A Man and a Woman	1966	102	fra	Drama, Romance
@@ -1030,9 +1029,9 @@ Cavalcade	1933	110	eng	Drama, War
 The Quick and the Dead	1995	103	eng	Western
 Limelight	1952	137	eng	Drama, Comedy, Music
 Notorious	1946	102	eng	Crime, Thriller, Drama
-No Man's Land	2001	98	eng	Comedy, Drama, War
+No Man's Land	2001	98	bos	Comedy, Drama, War
 Dilwale Dulhania Le Jayenge	1995	245	hin	Drama, Comedy, Music
-Godzilla	1954	100	eng	Horror, Action, Science Fiction
+Godzilla	1954	100	jpn	Horror, Action, Science Fiction
 Battle Royale	2000	113	jpn	Action, Drama, Horror
 A Knight's Tale	2001	132	eng	Action, Adventure, Comedy
 Sinners	2025	137	eng	Horror, Drama, Fantasy
@@ -1048,7 +1047,7 @@ Hachi: A Dog's Tale	2009	93	eng	Drama, Family
 You Can't Take It With You	1938	126	eng	Comedy, Romance
 Silent Hill	2006	125	eng	Horror, Fantasy
 Young Frankenstein	1974	114	eng	Horror, Comedy, Science Fiction
-My Left Foot	1979	103	eng	Drama
+My Left Foot	1989	103	eng	Drama
 A Place in the Sun	1951	117	eng	Crime, Drama, Romance
 Anaconda	1997	89	eng	Action, Adventure, Horror
 Road to Perdition	2002	117	eng	Drama, Crime
@@ -1071,7 +1070,7 @@ Mission: Impossible - The Final Reckoning	2025	169	eng	Action
 The Father	2020	97	eng	Drama
 Johnny English Reborn	2011	101	eng	Action, Comedy
 Master and Commander: The Far Side of the World	2003	133	eng	Drama, Action, Adventure
-Burnt by the Sun	1994	145	fra	Drama, History, War
+Burnt by the Sun	1994	145	rus	Drama, History, War
 Death Proof	2007	113	eng	Action, Comedy, Horror
 The Lion in Winter	1968	129	eng	History, Drama, Family
 Birds of Prey and the Fantabulous Emancipation of One Harley Quinn	2020	109	eng	Action, Adventure, Comedy
@@ -1097,7 +1096,6 @@ There's Something About Mary	1998	114	eng	Comedy, Romance
 Bringing Up Baby	1938	102	eng	Comedy, Romance
 The Queen	2006	97	eng	Drama
 Barton Fink	1991	116	eng	Comedy, Drama, Thriller
-Triumph of the Will	1935	114	deu	Documentary
 28 Weeks Later	2007	99	eng	Horror, Science Fiction
 The Ghost Writer	2010	128	eng	Crime, Drama, Thriller
 Blade: Trinity	2004	113	eng	Horror, Action, Crime
@@ -1133,7 +1131,7 @@ Star Trek VI: The Undiscovered Country	1991	113	eng	Action, Adventure, Science F
 Casino Royale	1967	131	eng	Comedy, Action
 Bridesmaids	2011	125	eng	Comedy, Romance
 Gaslight	1944	114	eng	Crime, Drama, Thriller
-Lagaan	2001	224	eng	Drama, Music, Romance
+Lagaan	2001	224	hin	Drama, Music, Romance
 The Karate Kid	1984	126	eng	Action, Drama, Romance
 The General	1926	75	eng	Comedy, Romance, War
 Shaun of the Dead	2004	95	eng	Comedy, Horror, Romance
@@ -1220,11 +1218,11 @@ We Were Soldiers	2002	106	eng	Drama, War
 The Motorcycle Diaries	2004	126	spa	Drama, Adventure
 Judgment at Nuremberg	1961	188	eng	Drama
 Saw V	2008	92	eng	Horror
-My Name Is Khan	2010	155	eng	Thriller, Crime, Action
+My Name Is Khan	2010	155	hin	Drama, Romance
 The Towering Inferno	1974	168	eng	Action, Drama, Thriller
 Paranormal Activity	2007	87	eng	Horror, Thriller
 Kelly's Heroes	1970	144	eng	Action, Crime, War
-The Battle of Algiers	1966	117	eng	Drama, History, War
+The Battle of Algiers	1966	117	ita	Drama, History, War
 Bad Teacher	2011	92	eng	Comedy, Romance
 Mortal Kombat	1995	101	eng	Action, Adventure, Fantasy
 School of Rock	2003	108	eng	Comedy, Music
@@ -1237,7 +1235,7 @@ Miller's Crossing	1990	115	eng	Crime, Drama, Thriller
 The Treasure of the Sierra Madre	1948	126	eng	Western, Adventure, Drama
 10,000 BC	2008	109	eng	Action, Adventure, Drama
 A Good Year	2006	118	eng	Comedy, Drama, Romance
-Anatomy of a Fall	2023	156	eng	Drama, Crime, Thriller
+Anatomy of a Fall	2023	156	fra	Drama, Crime, Thriller
 Alexander Nevsky	1938	112	rus	Drama, History, War
 Cloverfield	2008	85	eng	Action, Fantasy, Adventure
 Hamlet	1948	150	eng	Drama
@@ -1247,7 +1245,7 @@ Final Destination 5	2011	92	eng	Horror
 Giant	1956	196	eng	Drama, Western
 The Asphalt Jungle	1950	112	eng	Crime, Drama
 Match Point	2005	124	eng	Crime, Drama, Romance
-Closely Watched Trains	1966	92	deu	Comedy, Drama
+Closely Watched Trains	1966	92	ces	Comedy, Drama
 Wild Wild West	1999	102	eng	Action, Comedy, Western
 The Scorpion King	2002	92	eng	Action, Adventure, Fantasy
 Romeo + Juliet	1996	113	eng	Action, Drama, Romance
@@ -1256,7 +1254,7 @@ I Am Sam	2001	127	eng	Drama, Comedy
 Doubt	2008	104	eng	Drama
 EuroTrip	2004	90	eng	Comedy
 Persona	1966	84	swe	Drama
-Katyń	2007	118	deu	Drama, History, War
+Katyń	2007	118	pol	Drama, History, War
 Rome, Open City	1945	100	ita	Drama
 Ghostbusters II	1989	104	eng	Comedy, Horror, Science Fiction
 Coming to America	1988	116	eng	Comedy, Romance
@@ -1274,7 +1272,7 @@ The Princess Diaries	2001	115	eng	Comedy, Drama, Family
 The Man in the Iron Mask	1998	133	eng	Action, Drama, Adventure
 Duck Soup	1933	68	eng	Comedy, Music
 True Romance	1993	120	eng	Action, Crime, Drama
-RRR	2022	187	eng	Action
+RRR	2022	187	tel	Action
 Tomorrowland	2015	130	eng	Action, Adventure, Fantasy
 Ratchet & Clank	2016	94	eng	Action, Comedy, Science Fiction
 The Expendables 3	2014	126	eng	Action, Thriller
@@ -1289,7 +1287,7 @@ The Great Wall	2016	103	eng	Action, Adventure, Drama
 Lion	2015	118	eng	Drama
 Ocean's 8	2018	110	eng	Crime, Action, Comedy
 Mad Max	1979	88	eng	Action, Science Fiction, Thriller
-Ip Man	2008	106	eng	Action, Drama, History
+Ip Man	2008	106	zho	Action, Drama, History
 Escape Plan	2013	115	eng	Action, Crime, Thriller
 27 Dresses	2008	107	eng	Comedy, Romance
 The Day the Earth Stood Still	2008	103	eng	Action, Science Fiction
@@ -1301,7 +1299,7 @@ Percy Jackson & the Olympians: The Lightning Thief	2010	120	eng	Action, Adventur
 Hannah Montana: The Movie	2009	102	eng	Comedy, Drama, Music
 She's the Man	2006	102	eng	Comedy, Romance
 Leaving Las Vegas	1995	107	eng	Drama, Romance
-Jules and Jim	1962	105	eng	Drama, Romance
+Jules and Jim	1962	105	fra	Drama, Romance
 Superman III	1983	124	eng	Action, Comedy, Science Fiction
 Black Orpheus	1959	107	por	Comedy, Drama, Fantasy
 Dead Man	1995	116	eng	Western, Adventure, Drama
@@ -1316,7 +1314,7 @@ Julie & Julia	2009	123	eng	Drama, Comedy, Romance
 Ray	2004	152	eng	Drama, Music
 My Week with Marilyn	2011	99	eng	Drama
 Jack Reacher	2012	130	eng	Action, Crime, Thriller
-The Shop on Main Street	1965	128	eng	Drama, War
+The Shop on Main Street	1965	128	slk	Drama, War
 Shanghai Knights	2003	114	eng	Action, Adventure, Comedy
 Cliffhanger	1993	113	eng	Action, Adventure, Thriller
 Cries and Whispers	1972	90	swe	Drama, History
@@ -1324,9 +1322,9 @@ The Omen	1976	111	eng	Horror, Mystery, Thriller
 Transporter 2	2005	87	eng	Action, Thriller
 Shanghai Noon	2000	106	eng	Action, Comedy, Western
 Last Action Hero	1993	130	eng	Action, Comedy, Fantasy
-Day for Night	1973	115	eng	Drama, Comedy
+Day for Night	1973	115	fra	Drama, Comedy
 Throne of Blood	1957	105	jpn	Drama
-Emilia Pérez	2024	132	eng	Comedy, Crime, Drama
+Emilia Pérez	2024	132	spa	Comedy, Crime, Drama
 28 Years Later	2025	115	eng	Science Fiction, Horror, Thriller
 101 Dalmatians	1996	103	eng	Comedy, Family, Fantasy
 The Last Airbender	2010	99	eng	Action, Family, Fantasy
@@ -1338,7 +1336,7 @@ South Park: Bigger, Longer & Uncut	1999	78	eng	Animation, Comedy, Music
 Star Trek: Insurrection	1998	103	eng	Action, Adventure, Science Fiction
 The Bodyguard	1992	129	eng	Crime, Drama, Romance
 Elizabeth: The Golden Age	2007	114	eng	Drama
-Mongol	2007	120	rus	Drama, History, War
+Mongol	2007	120	mon	Drama, History, War
 Donnie Brasco	1997	123	eng	Crime, Drama, Thriller
 Wild at Heart	1990	120	eng	Crime, Comedy, Drama
 Lethal Weapon 2	1989	114	eng	Action, Thriller
@@ -1353,9 +1351,9 @@ Boys Don't Cry	1999	118	eng	Drama, Romance
 The Wages of Fear	1953	148	fra	Adventure, Drama
 Phone Booth	2002	81	eng	Thriller, Action, Mystery
 American Wedding	2003	96	eng	Comedy, Romance
-La Grande Illusion	1937	124	eng	Drama
+La Grande Illusion	1937	124	fra	Drama
 No Strings Attached	2011	108	eng	Comedy, Drama, Romance
-La Grande Vadrouille	1966	132	eng	Comedy, War
+La Grande Vadrouille	1966	132	fra	Comedy, War
 The Constant Gardener	2005	129	eng	Drama, Thriller
 The Illusionist	2006	110	eng	Drama, Fantasy, Mystery
 Hellboy II: The Golden Army	2008	120	eng	Horror, Action, Science Fiction
@@ -1376,7 +1374,7 @@ A Night at the Opera	1935	87	eng	Music
 Freddy vs. Jason	2003	97	eng	Horror
 The King of Comedy	1982	109	eng	Drama, Comedy, Crime
 East of Eden	1955	115	eng	Drama, Romance
-Come and See	1985	146	deu	Drama, Thriller, War
+Come and See	1985	146	rus	Drama, Thriller, War
 The Big Sleep	1946	114	eng	Crime, Drama
 The 40-Year-Old Virgin	2005	116	eng	Comedy, Romance
 Big Eyes	2014	106	eng	Drama, Romance
@@ -1403,8 +1401,8 @@ The White Ribbon	2009	144	deu	Drama, History, Mystery
 Unknown	2011	113	eng	Action, Drama, Mystery
 1408	2007	106	eng	Horror, Drama, Thriller
 Fahrenheit 451	1966	109	eng	Science Fiction, Drama
-Joyeux Noël	2005	116	eng	Drama, Family, History
-The Sacrifice	1986	149	eng	Drama
+Joyeux Noël	2005	116	fra	Drama, Family, History
+The Sacrifice	1986	149	swe	Drama
 The Seven Year Itch	1955	101	eng	Comedy, Romance
 Eat Pray Love	2010	140	eng	Drama, Comedy, Romance
 In the Name of the Father	1993	133	eng	Drama, Crime
@@ -1420,7 +1418,7 @@ Super 8	2011	112	eng	Horror, Action, Mystery
 Open Season 3	2010	72	eng	Comedy, Family
 Orphan	2009	123	eng	Drama, Horror, Mystery
 National Treasure: Book of Secrets	2007	124	eng	Adventure, Action, Thriller
-The Virgin Spring	1960	89	deu	Drama
+The Virgin Spring	1960	89	swe	Drama
 Taxi 2	2000	85	fra	Action, Comedy, Thriller
 Twins	1988	102	eng	Comedy, Science Fiction
 Easy A	2010	92	eng	Comedy, Romance
@@ -1436,7 +1434,7 @@ Machete	2010	105	eng	Action, Thriller, Crime
 Marnie	1964	124	eng	Crime, Drama, Thriller
 The Umbrellas of Cherbourg	1964	91	fra	Drama, Music, Romance
 Sophie's Choice	1982	144	eng	Drama
-The Zone of Interest	2023	106	eng	Drama, History, War
+The Zone of Interest	2023	106	deu	Drama, History, War
 City of Angels	1998	114	eng	Drama, Fantasy, Romance
 Catwoman	2004	104	eng	Action, Fantasy, Thriller
 Backrooms	2026	110	eng	Horror, Adventure, Mystery
@@ -1452,7 +1450,7 @@ Assassins	1995	132	eng	Action, Crime, Thriller
 Conan the Destroyer	1984	99	eng	Fantasy, Action
 Ronin	1998	122	eng	Action, Crime, Drama
 Rocco and His Brothers	1960	177	ita	Crime, Drama
-Way of the Dragon	1972	100	eng	Action
+Way of the Dragon	1972	100	zho	Action
 Cube	1997	90	eng	Horror, Science Fiction
 Belle de Jour	1967	101	fra	Drama
 Anacondas: The Hunt for the Blood Orchid	2004	93	eng	Action, Horror
@@ -1500,17 +1498,16 @@ Assassin's Creed	2016	115	eng	Action, Adventure, Fantasy
 The Accountant	2016	128	eng	Action, Crime, Drama
 Ghostbusters	2016	117	eng	Horror, Comedy, Fantasy
 Ghost in the Shell	2017	107	eng	Science Fiction, Action, Crime
-Hero	2002	99	eng	Action, Drama
+Hero	2002	99	zho	Action, Drama
 Mother!	2017	121	eng	Drama, Horror, Mystery
 Z	1969	127	fra	Drama, Thriller
 Step Up	2006	98	eng	Crime, Drama, Music
 Daylight	1996	114	eng	Action
 He's Just Not That Into You	2009	129	eng	Drama, Comedy, Romance
-Underground	1995	163	eng	Comedy, Drama, War
-The Blue Angel	1930	108	eng	Drama
+Underground	1995	163	srp	Comedy, Drama, War
+The Blue Angel	1930	108	deu	Drama
 1941	1979	113	eng	Comedy, Family, War
 Pink Floyd - The Wall	1982	95	eng	Drama, Music
-Caligula	1979	156	eng	Drama
 Tora! Tora! Tora!	1970	145	eng	War
 They Live	1988	94	eng	Action, Science Fiction, Thriller
 Charlie Wilson's War	2007	102	eng	Drama, Action
@@ -1522,7 +1519,7 @@ Yesterday, Today and Tomorrow	1963	118	ita	Comedy
 Miss Congeniality	2000	109	eng	Comedy, Crime
 The Muppets	2011	103	eng	Comedy, Music
 Marvin's Room	1996	98	eng	Drama
-Contempt	1963	102	eng	Drama
+Contempt	1963	102	fra	Drama
 K-PAX	2001	120	eng	Drama, Science Fiction
 Ace Ventura: When Nature Calls	1995	94	eng	Comedy
 Gilda	1946	110	eng	Crime, Drama, Romance
@@ -1538,11 +1535,10 @@ Horrible Bosses	2011	98	eng	Comedy
 Working Girl	1988	109	eng	Comedy, Drama, Romance
 Plan 9 from Outer Space	1959	79	eng	Horror, Action, Science Fiction
 The Jackal	1997	124	eng	Action, Crime, Drama
-All Quiet on the Western Front	2022	147	fra	Drama, History, War
+All Quiet on the Western Front	2022	147	deu	Drama, History, War
 Kingdom of the Planet of the Apes	2024	145	eng	Science Fiction, Action, Adventure
 The Goonies	1985	114	eng	Adventure, Family, Action
 Serpico	1973	131	eng	Drama, Action, Crime
-Salò, or the 120 Days of Sodom	1975	117	fra	Drama
 K-19: The Widowmaker	2002	132	eng	Drama, History, Thriller
 Raising Arizona	1987	94	eng	Comedy, Crime, Drama
 The People vs. Larry Flynt	1996	130	eng	Drama
@@ -1603,5 +1599,5 @@ London Has Fallen	2016	99	eng	Action, Thriller
 The Nice Guys	2016	116	eng	Action, Comedy, Mystery
 Hell or High Water	2016	102	eng	Crime, Drama, Western
 Valérian and the City of a Thousand Planets	2017	137	eng	Action, Adventure, Science Fiction
-Man with a Movie Camera	1929	68	eng	Documentary
-Earth	1930	78	eng	Drama
+Man with a Movie Camera	1929	68	rus	Documentary
+Earth	1930	78	rus	Drama

@@ -246,6 +246,7 @@ public class InventoryController : ControllerBase
         {
             page.Rows,
             page.TotalCount,
+            page.TotalItems,
             page.TotalSize,
             page.TotalDuration,
             Columns = columns.Select(c => Describe(c, culture))
@@ -514,7 +515,7 @@ public class InventoryController : ControllerBase
         var user = Caller;
         return Ok(new
         {
-            Collections = _inventory.Collections().Select(c => new { c.Id, c.Name }),
+            Collections = _inventory.Collections().Where(Extendable).Select(c => new { c.Id, c.Name }),
             Playlists = user is null ? null : _inventory.Playlists(user).Select(p => new { p.Id, p.Name })
         });
     }
@@ -530,7 +531,7 @@ public class InventoryController : ControllerBase
     /// one or neither, the name is empty, starts with a dot, holds a character Jellyfin cannot save or is too long for a folder,
     /// the playlist is not the caller's to edit, the listing cannot be read, no item was given, or a playlist was asked for without a user.</response>
     /// <response code="404">The target does not exist.</response>
-    /// <response code="422">None of the items can go into the new target.</response>
+    /// <response code="422">None of the items can go into the new target, or the listing holds no item.</response>
     /// <returns>The outcome.</returns>
     [HttpPost("Targets")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -575,7 +576,7 @@ public class InventoryController : ControllerBase
         }
 
         var target = request.Id is { } id && !id.Equals(default) ? _libraryManager.GetItemById(id) as Folder : null;
-        if (request.Id is not null && (playlist ? target is not Playlist : target is not BoxSet))
+        if (request.Id is not null && (playlist ? target is not Playlist : target is not BoxSet set || !Extendable(set)))
         {
             return NotFound($"No {request.Kind} has the id {request.Id}.");
         }
@@ -589,7 +590,7 @@ public class InventoryController : ControllerBase
         var items = Pick(request, except, out var asked, out var wrong);
         if (wrong is not null)
         {
-            return BadRequest(wrong);
+            return wrong;
         }
 
         await _targetLock.WaitAsync().ConfigureAwait(false);
@@ -616,10 +617,12 @@ public class InventoryController : ControllerBase
     /// <param name="request">The items, in <c>Ids</c> and <c>All</c> as <c>POST Targets</c> takes them.</param>
     /// <response code="200">The targets, each sorted by name.</response>
     /// <response code="400">The listing cannot be read, or no item was given.</response>
+    /// <response code="422">The listing holds no item.</response>
     /// <returns>The collections, and the playlists, which an API key has none of.</returns>
     [HttpPost("Targets/Held")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public ActionResult<object> GetHeld([FromBody] TargetRequest? request)
     {
         if (request is null)
@@ -631,12 +634,12 @@ public class InventoryController : ControllerBase
         var items = Pick(request, except, out _, out var wrong);
         if (wrong is not null)
         {
-            return BadRequest(wrong);
+            return wrong;
         }
 
         var user = Caller;
-        var ids = items.Select(i => i.Id).ToHashSet();
-        var played = user is null ? [] : items.SelectMany(i => Playable(i, user, except)).Select(i => i.Id).ToHashSet();
+        var ids = items.SelectMany(_inventory.Copies).ToHashSet();
+        var played = user is null ? [] : items.SelectMany(Playable(user, except)).Select(i => i.Id).ToHashSet();
         return Ok(new
         {
             Collections = _inventory.Collections().Where(c => Linked(c).Any(ids.Contains)).Select(c => new { c.Id, c.Name }),
@@ -644,48 +647,91 @@ public class InventoryController : ControllerBase
         });
     }
 
-    private BaseItem[] Pick(TargetRequest request, IReadOnlySet<Guid> except, out int asked, out string? error)
+    /// <summary>
+    /// Gets those of the ids the listing holds, whichever page they are on.
+    /// </summary>
+    /// <param name="request">The ids in <c>Ids</c> and the listing in <c>All</c>, as <c>POST Targets</c> takes them.</param>
+    /// <response code="200">The ids found.</response>
+    /// <response code="400">The listing is missing or cannot be read.</response>
+    /// <returns>The ids the listing holds.</returns>
+    [HttpPost("Targets/Listed")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public ActionResult<IEnumerable<Guid>> GetListed([FromBody] TargetRequest? request)
+    {
+        if (request?.All is not { } all)
+        {
+            return BadRequest("No listing was given.");
+        }
+
+        var rows = Listing(all, false, null, out var wrong);
+        if (wrong is not null)
+        {
+            return wrong;
+        }
+
+        return Ok((request.Ids ?? []).Intersect(rows));
+    }
+
+    private IEnumerable<Guid> Listing(TargetSelection all, bool topmost, IReadOnlySet<Guid>? except, out ObjectResult? wrong)
+    {
+        wrong = null;
+        if (Hierarchy.Resolve(all.MediaType ?? string.Empty, all.Level) is null)
+        {
+            wrong = BadRequest($"Unknown media type '{all.MediaType}' or level '{all.Level}'.");
+            return [];
+        }
+
+        var conditions = RowFilter.Parse(all.Filters, _languages, out var error);
+        if (error is not null)
+        {
+            wrong = BadRequest(error);
+            return [];
+        }
+
+        if (!string.IsNullOrEmpty(all.SortBy) && Columns.Find(all.SortBy) is null)
+        {
+            wrong = BadRequest($"'{all.SortBy}' is not a column.");
+            return [];
+        }
+
+        IReadOnlyList<ColumnDefinition> columns = [Columns.Find("name")!];
+        var listed = _inventory.Query(
+            all.MediaType!,
+            all.Level,
+            null,
+            Reader(columns, all.SortBy, conditions),
+            Uses(columns, all.SortBy, conditions, ColumnSource.Everyone),
+            columns,
+            all.Search,
+            conditions,
+            all.SortBy,
+            all.Descending,
+            0,
+            int.MaxValue,
+            topmost: topmost,
+            except: except);
+        return listed.Rows.Select(r => r.VersionOf ?? r.Id);
+    }
+
+    private BaseItem[] Pick(TargetRequest request, IReadOnlySet<Guid> except, out int asked, out ObjectResult? wrong)
     {
         asked = 0;
-        error = null;
+        wrong = null;
         var ids = new List<Guid>(request.Ids ?? []);
         if (request.All is { } all)
         {
-            if (Hierarchy.Resolve(all.MediaType ?? string.Empty, all.Level) is null)
-            {
-                error = $"Unknown media type '{all.MediaType}' or level '{all.Level}'.";
-                return [];
-            }
-
-            var conditions = RowFilter.Parse(all.Filters, _languages, out error);
-            if (error is not null)
+            ids.AddRange(Listing(all, true, except, out wrong));
+            if (wrong is not null)
             {
                 return [];
             }
-
-            IReadOnlyList<ColumnDefinition> columns = [Columns.Find("name")!];
-            var listed = _inventory.Query(
-                all.MediaType!,
-                all.Level,
-                null,
-                Reader(columns, null, conditions),
-                Uses(columns, null, conditions, ColumnSource.Everyone),
-                columns,
-                all.Search,
-                conditions,
-                null,
-                false,
-                0,
-                int.MaxValue,
-                topmost: true,
-                except: except);
-            ids.AddRange(listed.Rows.Select(r => r.Id));
         }
 
         var wanted = ids.Distinct().ToArray();
         if (wanted.Length == 0)
         {
-            error = "No item was given.";
+            wrong = request.All is null ? BadRequest("No item was given.") : UnprocessableEntity("The listing holds no item.");
             return [];
         }
 
@@ -693,8 +739,9 @@ public class InventoryController : ControllerBase
         var known = _libraryManager.GetItemList(new InternalItemsQuery { ItemIds = wanted, DtoOptions = new DtoOptions(false) })
             .ToDictionary(i => i.Id);
         var items = wanted
-            .Select(id => known.GetValueOrDefault(id)
-                ?? (_libraryManager.GetItemById(id) is Video { PrimaryVersionId: { } primary } ? _libraryManager.GetItemById(primary) : null))
+            .Select(id => known.TryGetValue(id, out var item)
+                ? _inventory.Owner(item)
+                : _libraryManager.GetItemById(id) is Video { PrimaryVersionId: { } primary } && _libraryManager.GetItemById(primary) is { } film ? _inventory.Owner(film) : null)
             .ToArray();
         asked = items.Select((item, at) => item?.Id ?? wanted[at]).Distinct().Count();
         return items.OfType<BaseItem>()
@@ -703,26 +750,49 @@ public class InventoryController : ControllerBase
             .ToArray();
     }
 
-    private static BaseItem[] Playable(BaseItem item, User user, IReadOnlySet<Guid> except)
+    private Func<BaseItem, BaseItem[]> Playable(User user, IReadOnlySet<Guid> except)
     {
-        var playable = Playlist.GetPlaylistItems([item], user, new DtoOptions(false)).Where(i => i.SupportsAddingToPlaylist && !except.Contains(i.Id));
+        var opened = new Dictionary<BaseItemKind, ILookup<Guid, Guid>>();
+        return item =>
+        {
+            if (!item.IsFolder)
+            {
+                return Playlist.GetPlaylistItems([item], user, new DtoOptions(false)).Where(i => i.SupportsAddingToPlaylist).ToArray();
+            }
 
-        // Jellyfin sorts a folder's files by sort name, which leads with the track number but not with a disc only its folder names.
-        return (item is Folder ? InventoryService.InPlayOrder(playable) : playable).ToArray();
+            var kind = item.GetBaseItemKind();
+            if (!opened.TryGetValue(kind, out var below))
+            {
+                opened[kind] = below = _inventory.Leaves(kind);
+            }
+
+            var wanted = below[item.Id].Where(id => !except.Contains(id)).ToArray();
+            if (wanted.Length == 0)
+            {
+                return [];
+            }
+
+            // GetPlaylistItems misses an episode Jellyfin hasn't refreshed yet.
+            var found = _libraryManager.GetItemList(new InternalItemsQuery(user) { ItemIds = wanted, GroupByPresentationUniqueKey = false, DtoOptions = new DtoOptions(false) })
+                .Where(i => i.SupportsAddingToPlaylist)
+                .ToDictionary(i => i.Id);
+            return wanted.Select(found.GetValueOrDefault).OfType<BaseItem>().ToArray();
+        };
     }
+
+    // Once anything is linked to a collection that is a folder in a library, Jellyfin drops the films in that folder.
+    private bool Extendable(BoxSet collection)
+        => collection.LinkedChildren.Length > 0 || string.IsNullOrEmpty(collection.Path) || _fileSystem.ContainsSubPath(_paths.DataPath, collection.Path);
 
     private static Guid[] Linked(Folder target) => target.LinkedChildren.Select(c => c.ItemId).OfType<Guid>().ToArray();
 
     private async Task<ActionResult<object>> SetCollection(bool remove, BoxSet? target, string? name, BaseItem[] items, int asked)
     {
-        var holdable = items
-            .Where(i => Hierarchy.Targets(i.GetBaseItemKind()).Contains(Hierarchy.Collection))
-            .Select(i => i.Id)
-            .ToArray();
+        var holdable = items.Where(i => Hierarchy.Targets(i.GetBaseItemKind()).Contains(Hierarchy.Collection)).ToArray();
 
         // Jellyfin keeps a collection in a folder named after it, and a second one that makes the same folder replaces the first.
         var folder = name is null ? null : _fileSystem.GetValidFilename(name) + " [boxset]";
-        target ??= _inventory.Collections().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
+        target ??= _inventory.Collections().Where(Extendable).FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)
             || string.Equals(Path.GetFileName(c.Path), folder, StringComparison.OrdinalIgnoreCase));
         if (target is null)
         {
@@ -740,7 +810,7 @@ public class InventoryController : ControllerBase
             {
                 Name = name,
                 IsLocked = true,
-                ItemIdList = holdable.Select(i => i.ToString("N", CultureInfo.InvariantCulture)).ToArray()
+                ItemIdList = holdable.Select(i => i.Id.ToString("N", CultureInfo.InvariantCulture)).ToArray()
             }).ConfigureAwait(false);
             return Ok(Outcome(created.Id, created.Name, holdable.Length, asked - holdable.Length));
         }
@@ -748,16 +818,18 @@ public class InventoryController : ControllerBase
         // Jellyfin's own client can put a track or a photo into a collection.
         var linked = Linked(target).ToHashSet();
         var moved = remove
-            ? items.Select(i => i.Id).Where(linked.Contains).ToArray()
-            : holdable.Where(i => !linked.Contains(i)).ToArray();
+            ? items.SelectMany(_inventory.Copies).Where(linked.Contains).ToArray()
+            : holdable.Where(i => !_inventory.Copies(i).Any(linked.Contains)).Select(i => i.Id).ToArray();
         if (moved.Length > 0)
         {
+            // Jellyfin links a film twice once two films of the collection are merged, and takes out one link per id.
+            target.LinkedChildren = target.LinkedChildren.DistinctBy(c => c.ItemId ?? Guid.NewGuid()).ToArray();
             await (remove
                 ? _collectionManager.RemoveFromCollectionAsync(target.Id, moved)
                 : _collectionManager.AddToCollectionAsync(target.Id, moved)).ConfigureAwait(false);
         }
 
-        return Ok(Outcome(target.Id, target.Name, moved.Length, asked - holdable.Union(moved).Count()));
+        return Ok(Outcome(target.Id, target.Name, moved.Length, asked - items.Count(i => holdable.Contains(i) || moved.Contains(i.Id))));
     }
 
     // Jellyfin's CollectionManager makes this library the same way, but also starts a scan of every library,
@@ -778,9 +850,10 @@ public class InventoryController : ControllerBase
         // Expanded here rather than by Jellyfin, which adds what the playlist already holds a second time.
         var entries = new List<Guid>();
         var skipped = asked - items.Length;
+        var play = Playable(user, except);
         foreach (var item in items)
         {
-            var playable = Playable(item, user, except);
+            var playable = play(item);
             skipped += playable.Length == 0 ? 1 : 0;
             entries.AddRange(playable.Select(i => i.Id));
         }

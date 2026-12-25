@@ -428,7 +428,8 @@ def release_for(year, rng, pool=RELEASES):
 
 
 def added(year, rng):
-    first = max(datetime.date(2014, 3, 1), datetime.date(year, 6, 1))
+    released = min(datetime.date(year + 1, 1, 1), TODAY - datetime.timedelta(days=31))
+    first = max(datetime.date(2014, 3, 1), released)
     day = first + datetime.timedelta(days=rng.randrange(max(1, (TODAY - first).days)))
     return datetime.datetime.combine(
         day, datetime.time(rng.randrange(7, 24), rng.randrange(60), rng.randrange(60))
@@ -638,19 +639,13 @@ def series(library):
         title,
         year,
         seasons,
-        episodes,
         minutes,
         language,
         genres,
     ) in enumerate(listed("series.tsv"), 1):
         rng = random.Random(f"{title} {year}")
-        year, seasons, episodes, minutes = (
-            int(year),
-            int(seasons),
-            int(episodes),
-            int(minutes),
-        )
-        minutes = minutes if 20 <= minutes <= 65 else rng.choice((24, 44, 48, 52, 58))
+        year, minutes = int(year), int(minutes)
+        seasons = [int(count) for count in seasons.split()]
         show = f"shows/{safe(title)} ({year})"
         day = added(year, rng)
         library.note(show, "tvshow", day, genres, title=title, year=year, tmdbid=number)
@@ -658,11 +653,11 @@ def series(library):
             user: rng.random() < share
             for user, share in zip(USERS, (0.5, 0.35, 0.25, 0.1))
         }
-        seen = {user: rng.randrange(1, episodes + 1) for user in USERS}
+        seen = {user: rng.randrange(1, sum(seasons) + 1) for user in USERS}
         shape = (4 / 3 if year < 2004 else rng.choice(TELEVISION),)
         number = 0
         release = None
-        for season in range(1, seasons + 1):
+        for season, episodes in enumerate(seasons, 1):
             aired = year + season - 1
             # A series mostly comes from one source, and now and then a later season from a newer one.
             if release is None or rng.random() < 0.12:
@@ -680,9 +675,7 @@ def series(library):
                 ),
             )
             library.note(f"{show}/Season {season:02}", "season", arrived)
-            for episode in range(
-                1, episodes // seasons + (season <= episodes % seasons) + 1
-            ):
+            for episode in range(1, episodes + 1):
                 number += 1
                 # One episode from another source is what makes a season read as mixed.
                 source = (
@@ -855,7 +848,7 @@ def books(library):
             subprocess.run(
                 [
                     sys.executable,
-                    HERE.parent / "tests/make-book.py",
+                    HERE / "make-book.py",
                     path,
                     title,
                     author,

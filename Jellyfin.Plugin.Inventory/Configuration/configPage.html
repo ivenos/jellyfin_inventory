@@ -35,7 +35,7 @@
                 .invSwap { display: grid; flex: 1 1 auto; }
                 .invSwap > * { grid-area: 1 / 1; align-self: center; }
                 .invTypes { display: flex; flex-wrap: wrap; gap: .4em; }
-                .invTools { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+                .invTools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5em; align-items: center; min-width: 0; }
                 .invType, .invChip {
                     padding: .45em 1em; border-radius: 2em; cursor: pointer; border: none;
                     font-size: inherit; font-family: inherit; white-space: nowrap;
@@ -89,7 +89,7 @@
                     background: var(--jf-palette-primary-main, #00a4dc);
                     color: var(--jf-palette-primary-contrastText, #000);
                 }
-                .invType .invCount { opacity: .7; margin-inline-start: .5em; display: inline-block;
+                .invType .invCount { opacity: .8; margin-inline-start: .5em; display: inline-block;
                     min-width: .95em; text-align: right; position: relative; }
                 .invType.invLoad .invCount { visibility: hidden; }
                 .invType.invLoad .invCount::after { content: ""; visibility: visible;
@@ -105,7 +105,7 @@
                 .invTable th.dropAfter { box-shadow: inset -2px 0 0 var(--jf-palette-primary-main, #00a4dc); }
                 [dir="rtl"] .invTable th.dropBefore { box-shadow: inset -2px 0 0 var(--jf-palette-primary-main, #00a4dc); }
                 [dir="rtl"] .invTable th.dropAfter { box-shadow: inset 2px 0 0 var(--jf-palette-primary-main, #00a4dc); }
-                .invSearch { flex: 1 1 10em; max-width: 20em; }
+                .invSearch { flex: 1 1 6em; min-width: 0; max-width: 20em; }
                 .invPanel {
                     border: 1px solid var(--jf-palette-divider, rgba(255,255,255,.15));
                     border-radius: var(--jf-shape-borderRadius, 4px);
@@ -130,11 +130,12 @@
                 }
                 .invDrop:hover { color: var(--jf-palette-primary-main, #00a4dc); }
                 .invScroll {
-                    flex: 0 0 auto; min-height: 0; overflow: auto;
+                    flex: 0 0 auto; min-height: 0; overflow: auto; overflow-anchor: none;
                     border-radius: var(--jf-shape-borderRadius, 4px);
                 }
-                /* Only rows that fill the least height give way to a low window, or a short table shrinks out of sight. */
-                .invScroll:has(tbody tr:nth-child(5)) { flex-shrink: 1; min-height: 12em; }
+                /* Set by the page: WebKit checks a :has() here again for every row it is given.
+                   Only rows that fill the least height give way to a low window, or a short table shrinks out of sight. */
+                .invScroll.invTall { flex-shrink: 1; min-height: 12em; }
                 .invFilter input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--jf-palette-error-main, #f44336); }
                 table.invTable { border-collapse: collapse; width: 100%; font-size: .92em; }
                 .invTable th, .invTable td {
@@ -155,7 +156,7 @@
                 .invTable th.sorted { color: var(--jf-palette-primary-main, #00a4dc); }
                 .invTable tbody tr:hover { background: var(--jf-palette-action-hover, rgba(255,255,255,.06)); }
                 .invTable .num { text-align: end; font-variant-numeric: tabular-nums; }
-                .invTable td.name { white-space: normal; min-width: 16em; }
+                .invTable td.name { white-space: normal; min-width: 16em; overflow-wrap: anywhere; }
                 .invTable td.name a { color: inherit; text-decoration: none; }
                 .invTable td.name a:hover { color: var(--jf-palette-primary-main, #00a4dc); text-decoration: underline; }
                 .invTable td.path span, .invTable td.list span {
@@ -167,7 +168,7 @@
                 .invTwisty {
                     border: none; background: none; cursor: pointer; padding: 0; padding-inline-end: .4em;
                     color: var(--jf-palette-text-secondary, inherit); font-size: .8em;
-                    width: 2em; min-width: 24px; min-height: 24px;
+                    width: 2em; min-width: 24px; min-height: 24px; margin-block: -.4em;
                 }
                 .invTwisty:hover { color: var(--jf-palette-primary-main, #00a4dc); }
                 .invTwisty:focus-visible, .invType:focus-visible, .invDrop:focus-visible, .invTable th:focus-visible, .invBrand a:focus-visible,
@@ -212,6 +213,19 @@
                 /* jellyfin-web carries no disabled state for these buttons. */
                 #InventoryPage button[disabled] { opacity: .5; pointer-events: none; }
                 .invTwisty[data-busy] { animation: invSpin .8s linear infinite; }
+                @media (forced-colors: active) {
+                    .invType.selected, .invIcon[aria-expanded="true"], .invIcon[aria-pressed="true"] {
+                        forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: HighlightText;
+                    }
+                    .invMenu, #InventoryPage .invDialog { border: 1px solid CanvasText; }
+                    .invTable th, .invTable th.sorted, .invTable th:hover, .invTable th:focus-visible {
+                        forced-color-adjust: none; background: Canvas; color: CanvasText; outline-color: CanvasText; box-shadow: inset 0 -1px 0 CanvasText;
+                    }
+                    .invTable th.dropBefore, [dir="rtl"] .invTable th.dropAfter { box-shadow: inset 3px 0 0 Highlight; }
+                    .invTable th.dropAfter, [dir="rtl"] .invTable th.dropBefore { box-shadow: inset -3px 0 0 Highlight; }
+                    .invBusy::after { forced-color-adjust: none; border-color: CanvasText Canvas Canvas; }
+                    .invFilter input[aria-invalid="true"] { outline: 2px dashed CanvasText !important; }
+                }
                 dialog.invDialog {
                     width: 26em; box-sizing: border-box; padding: 1.5em; border: none;
                     border-radius: var(--jf-shape-borderRadius, 4px);
@@ -265,7 +279,7 @@
                 </div>
                 <div class="invTools">
                     <input type="search" id="invSearch" class="invSearch emby-input" />
-                    <button type="button" id="invColumnsBtn" class="invIcon" aria-expanded="false" aria-controls="invColumnsPanel">
+                    <button type="button" id="invColumnsBtn" class="invIcon" disabled aria-expanded="false" aria-controls="invColumnsPanel">
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.67 5v14H9.33V5h5.34zm1 14H21V5h-5.33v14zm-7.34 0V5H3v14h5.33z"/></svg>
                         <span class="invHide" id="invColumnsLabel"></span>
                     </button>
@@ -278,7 +292,7 @@
                         <span class="invHide" id="invPickLabel"></span>
                     </button>
                     <div class="invMenuHost" id="invExportHost">
-                        <button type="button" id="invExportBtn" class="invIcon" aria-haspopup="menu" aria-expanded="false" aria-controls="invExportMenu">
+                        <button type="button" id="invExportBtn" class="invIcon" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="invExportMenu">
                             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                             <span class="invHide" id="invExportLabel"></span>
                         </button>
@@ -372,17 +386,32 @@
                 linked[id] = page.querySelector('#' + id);
             });
             var showing = false;
-            // Jellyfin keeps the chosen interface language on the root element and updates it live.
-            var culture = document.documentElement.getAttribute('lang') || 'en-US';
-            try { (0).toLocaleString(culture); } catch (e) { culture = 'en-US'; }
-            var plural = new Intl.PluralRules(culture);
-            var state = { type: null, level: null, levels: [], expandTo: 0, sortBy: null, descending: false, start: 0, limit: 100, search: '', filters: [], total: 0 };
+            var culture, dates, plural;
+            localize();
+            var state = { type: null, level: null, levels: [], expandTo: 0, sortBy: null, descending: false, start: 0, limit: 100, search: '', filters: [], total: 0, items: 0 };
             var schema = { mediaTypes: [], columns: [], strings: {} };
             // Every response is checked against this, so a slower earlier one cannot paint over a later.
             var generation = 0;
             var visit = 0;
+            // The address this visit was opened with, and whether its schema is still awaited.
+            var restored = null;
+            var awaited = false;
             // What the rows on screen answer, so a request that fails knows whether they still do.
             var drawn = null;
+
+            function localize() {
+                // Jellyfin keeps the chosen interface language on the root element and updates it live.
+                culture = document.documentElement.getAttribute('lang') || 'en-US';
+                try { (0).toLocaleString(culture); } catch (e) { culture = 'en-US'; }
+                plural = new Intl.PluralRules(culture);
+                dates = culture;
+                try {
+                    // Jellyfin keeps the date locale in the browser, under the user's id.
+                    var chosen = (localStorage.getItem(ApiClient.getCurrentUserId() + '-datetimelocale') || culture).replace('_', '-');
+                    (0).toLocaleString(chosen);
+                    dates = chosen;
+                } catch (e) { dates = culture; }
+            }
 
             function t(key, fallback) {
                 return schema.strings[key] || fallback || key;
@@ -444,7 +473,7 @@
                     // that day too rather than a different one either side of midnight.
                     case 'Date':
                         var day = new Date(value);
-                        return isNaN(day.getTime()) ? String(value) : day.toLocaleDateString(culture, { timeZone: 'UTC' });
+                        return isNaN(day.getTime()) ? String(value) : day.toLocaleDateString(dates, { timeZone: 'UTC' });
                     case 'Boolean': return typeof value === 'boolean' ? (value ? t('Yes') : t('No')) : String(value);
                     case 'Number': return typeof value === 'number' ? Number(value).toLocaleString(culture) : String(value);
                     case 'Plain': return typeof value === 'number'
@@ -479,12 +508,21 @@
 
             var bare = { empty: true, notEmpty: true };
 
+            function latin(text) {
+                // Unicode keeps the ten digits of a script in one row, zero first.
+                return text.replace(/\p{Nd}/gu, function (mark) {
+                    var digit = 0;
+                    while (/\p{Nd}/u.test(String.fromCodePoint(mark.codePointAt(0) - digit - 1))) { digit++; }
+                    return digit % 10;
+                }).replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/\u2019/g, "'");
+            }
+
             function ungrouped(text) {
-                var group = new Intl.NumberFormat(culture).formatToParts(1234567)
+                var group = new Intl.NumberFormat(culture, { numberingSystem: 'latn' }).formatToParts(1234567)
                     .filter(function (part) { return part.type === 'group'; })[0];
                 if (!group) { return text; }
-                var mark = /\s/.test(group.value) ? '\\s' : '\\' + group.value;
-                return new RegExp('^[+-]?[1-9]\\d{0,2}(' + mark + '\\d{3})+([.,]\\d*)?$').test(text)
+                var mark = /\s/.test(group.value) ? '\\s' : '\\' + group.value.replace('\u2019', "'");
+                return new RegExp('^[+-]?[1-9]\\d{0,2}(' + mark + '\\d{2,3})*' + mark + '\\d{3}([.,]\\d*)?$').test(text)
                     ? text.replace(new RegExp(mark, 'g'), '')
                     : text;
             }
@@ -493,6 +531,7 @@
                 var text = filter.value;
                 if (format === 'Date') { return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null; }
                 if (!isNumeric(format)) { return text === '' ? null : text; }
+                text = latin(text);
                 if (format !== 'FrameRate') { text = ungrouped(text); }
                 var number = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(text) ? Number(text.replace(',', '.')) : NaN;
                 return isFinite(number) ? String(Number((number * scale(format).by).toPrecision(12))) : null;
@@ -572,8 +611,9 @@
             }
 
             function take(restored) {
-                page.querySelector('#invSearch').value = restored.search;
-                state.search = restored.search;
+                var box = page.querySelector('#invSearch');
+                if (box.value !== restored.search) { box.value = restored.search; }
+                state.search = restored.search.trim();
                 state.type = restored.type || state.type;
                 state.filters = restoreFilters(restored.filters);
                 state.sortBy = columnOf(restored.sortBy) ? restored.sortBy : null;
@@ -1020,6 +1060,9 @@
                         setTwisty(twisty, false);
                     });
                     if (mine !== generation) { return; }
+                    // A list that kept the level could not ask for it again.
+                    state.expandTo = drawn.expandTo = depth - 1;
+                    renderExpandBar();
                     Dashboard.alert(t('LoadFailed', 'Could not load the inventory.'));
                 });
             }
@@ -1042,12 +1085,12 @@
                     if (candidate.MediaType === mediaType) { type = candidate; }
                 });
                 if (!type) { return; }
-                var moved = mediaType !== state.type;
+                var moved = mediaType !== state.type || (!!drawn && drawn.type !== mediaType);
                 if (moved) { endPicking(); }
 
                 state.type = mediaType;
                 state.levels = type.Levels;
-                page.querySelector('#invPickBtn').disabled = !kinds().length;
+                page.querySelector('#invPickBtn').disabled = !kinds().length || (moved && !!drawn);
                 pending = null;
                 state.total = 0;
                 state.level = type.Levels[0].Level;
@@ -1114,11 +1157,6 @@
                             if (!keys.length) {
                                 input.checked = true;
                                 return;
-                            }
-
-                            if (state.sortBy && keys.indexOf(state.sortBy) === -1) {
-                                state.sortBy = null;
-                                state.descending = false;
                             }
 
                             saveColumns(keys);
@@ -1191,6 +1229,7 @@
                         load();
                     }).catch(function () {
                         outstanding--;
+                        if (!outstanding) { pending = null; }
                         if (showing) { Dashboard.alert(t('SaveFailed', 'Could not save the columns.')); }
                         load();
                     });
@@ -1211,12 +1250,11 @@
                         into = document.createElement('div');
                         into.className = 'invLead';
                         td.appendChild(into);
+                        var indent = document.createElement('span');
+                        indent.className = 'invIndent';
+                        indent.style.width = (depth * 1.6) + 'em';
+                        into.appendChild(indent);
                     }
-
-                    var indent = document.createElement('span');
-                    indent.className = 'invIndent';
-                    indent.style.width = (depth * 1.6) + 'em';
-                    into.appendChild(indent);
 
                     if (expandable) {
                         var twisty = document.createElement('button');
@@ -1225,7 +1263,7 @@
                         var glyph = document.createElement('span');
                         glyph.setAttribute('aria-hidden', 'true');
                         twisty.appendChild(glyph);
-                        twisty.setAttribute('data-name', format(row.Values[column.Key], column.Format));
+                        twisty.setAttribute('data-name', row.Values.name);
                         setTwisty(twisty, false);
                         twisty.addEventListener('click', function () { toggle(twisty, row, depth); });
                         into.appendChild(twisty);
@@ -1270,10 +1308,9 @@
                 return td;
             }
 
-            // Rows ticked by hand, each marked whether it was a top-level row, and, once all are selected,
-            // the listing, which then covers every top-level row of it but the exceptions.
-            var picked = { on: false, ids: {}, all: null, except: {}, last: null };
-            var shown = {};
+            // Rows ticked by hand and, once all are selected, the listing, which covers every row of it but the exceptions.
+            var picked = { on: false, ids: {}, all: null, except: {}, listed: {}, asked: {}, last: null };
+            var shown = new WeakMap();
             var proposed = null;
 
             function kinds() {
@@ -1286,39 +1323,69 @@
                 return [state.type, asked.level, state.search, asked.filters].join('\n');
             }
 
+            // Collections and playlists hold a film, not one version of it.
+            function pickId(tr) {
+                return tr.getAttribute('data-item');
+            }
+
             function isPicked(tr) {
-                var id = tr.getAttribute('data-id');
-                return picked.all !== null && tr.getAttribute('data-depth') === '0'
-                    ? !picked.except[id]
-                    : picked.ids.hasOwnProperty(id);
+                var id = pickId(tr);
+                return picked.listed[id] ? !picked.except[id] : !!picked.ids[id];
             }
 
             function pickedCount() {
-                var count = picked.all === null ? 0 : Math.max(0, state.total - Object.keys(picked.except).length);
+                var count = picked.all === null ? 0 : Math.max(0, state.items - Object.keys(picked.except).length);
                 return count + Object.keys(picked.ids).length;
             }
 
             function setPicked(tr, on) {
-                var id = tr.getAttribute('data-id');
-                var top = tr.getAttribute('data-depth') === '0';
-                if (picked.all !== null && top) {
-                    if (on) {
-                        delete picked.except[id];
-                    } else {
-                        picked.except[id] = true;
-                    }
-                } else if (on) {
-                    picked.ids[id] = top;
+                var id = pickId(tr);
+                var chosen = picked.listed[id] ? picked.except : picked.ids;
+                if (on === (chosen === picked.ids)) {
+                    chosen[id] = true;
                 } else {
-                    delete picked.ids[id];
+                    delete chosen[id];
                 }
             }
 
-            function dropPicks() {
-                picked.ids = {};
+            function dropAll() {
                 picked.all = null;
                 picked.except = {};
+                picked.listed = {};
+                picked.asked = {};
+            }
+
+            function dropPicks() {
+                dropAll();
+                picked.ids = {};
                 picked.last = null;
+            }
+
+            function covered(ids) {
+                ids.forEach(function (id) {
+                    picked.listed[id] = true;
+                    delete picked.ids[id];
+                });
+            }
+
+            function askListed() {
+                var ids = Object.keys(picked.ids).filter(function (id) { return !picked.asked[id]; });
+                if (picked.all === null || !ids.length) { return; }
+                ids.forEach(function (id) { picked.asked[id] = true; });
+                var asked = picked.asked;
+                ApiClient.ajax({
+                    type: 'POST',
+                    url: url('Targets/Listed'),
+                    data: JSON.stringify({ Ids: ids, All: chosenItems().All }),
+                    contentType: 'application/json',
+                    dataType: 'json'
+                }).then(function (listed) {
+                    if (picked.asked !== asked) { return; }
+                    covered(listed);
+                    showPicks();
+                }).catch(function () {
+                    ids.forEach(function (id) { delete asked[id]; });
+                });
             }
 
             function endPicking() {
@@ -1358,8 +1425,8 @@
                 td.className = 'invPick';
                 var box = document.createElement('input');
                 box.type = 'checkbox';
-                var row = shown[tr.getAttribute('data-id')];
-                var name = row && firstColumn ? format(row.Values[firstColumn.Key], firstColumn.Format) : '';
+                var row = shown.get(tr);
+                var name = row ? row.Values.name : '';
                 box.setAttribute('aria-label', t('SelectRow', 'Select {0}').replace('{0}', function () { return name; }).trim());
                 box.addEventListener('click', function (e) {
                     var rows = Array.prototype.slice.call(page.querySelectorAll('#invBody tr'));
@@ -1405,9 +1472,11 @@
                 // A bar hidden by its visibility still widens the cell of the tabs.
                 page.querySelector('#invPickBar').style.display = picked.on ? '' : 'none';
                 page.querySelector('#invPickBtn').setAttribute('aria-pressed', picked.on ? 'true' : 'false');
-                rows.forEach(markRow);
-
                 var top = topRows();
+                if (picked.all !== null) { covered(top.map(pickId)); }
+                rows.forEach(markRow);
+                askListed();
+
                 var some = top.filter(isPicked).length;
                 var head = page.querySelector('#invPickPage');
                 if (head) {
@@ -1425,7 +1494,7 @@
                 // The rows on screen stand for the listing only once it is drawn.
                 widen.style.display = picked.all === null && answers(drawn) && top.length && some === top.length
                     && state.total > top.length ? '' : 'none';
-                widen.textContent = t('SelectAll', 'Select all {0}').replace('{0}', state.total.toLocaleString(culture));
+                widen.textContent = t('SelectAll', 'Select all {0}').replace('{0}', state.items.toLocaleString(culture));
                 page.querySelector('#invAddTo').disabled = !count;
                 page.querySelector('#invRemoveFrom').disabled = !count;
             }
@@ -1439,6 +1508,8 @@
                         Level: asked.level,
                         Search: state.search,
                         Filters: asked.filters,
+                        SortBy: state.sortBy || (firstColumn ? firstColumn.Key : ''),
+                        Descending: state.descending,
                         Except: Object.keys(picked.except)
                     }
                 };
@@ -1452,7 +1523,6 @@
 
                 var mine = visit;
                 var items = chosenItems();
-                var asked = JSON.stringify(items);
                 var chips = [page.querySelector('#invAddTo'), page.querySelector('#invRemoveFrom')];
                 var pressed = chips[remove ? 1 : 0];
                 var held = document.activeElement === pressed;
@@ -1477,7 +1547,9 @@
                     if (mine !== visit) { return; }
                     settle();
                     // The rows stay tickable and the search editable while the answer is on its way.
-                    if (!picked.on || JSON.stringify(chosenItems()) !== asked) { return; }
+                    items.Ids = items.Ids.filter(function (id) { return !picked.listed[id]; });
+                    var now = chosenItems();
+                    if (!picked.on || JSON.stringify(now) !== JSON.stringify(items)) { return; }
                     var groups = kinds().map(function (kind) {
                         return { kind: kind, targets: kind === 'Collection' ? known.Collections : known.Playlists };
                     }).filter(function (group) { return group.targets && (!remove || group.targets.length); });
@@ -1486,7 +1558,7 @@
                         return;
                     }
 
-                    showDialog(remove, groups, items);
+                    showDialog(remove, groups, now);
                 }).catch(function () {
                     if (mine !== visit) { return; }
                     settle();
@@ -1608,7 +1680,7 @@
                 }).catch(function (error) {
                     if (mine !== visit) { return; }
                     finish();
-                    if (error && error.status === 422) {
+                    if (error && error.status === 422 && !body.Remove) {
                         Dashboard.alert(body.Kind === 'Collection'
                             ? t('NothingFitsCollection', 'None of the selected items can go into a collection.')
                             : t('NothingFitsPlaylist', 'None of the selected items can go into a playlist.'));
@@ -1629,7 +1701,8 @@
                 var tr = document.createElement('tr');
                 tr.setAttribute('data-depth', depth);
                 tr.setAttribute('data-id', row.Id);
-                shown[row.Id] = row;
+                tr.setAttribute('data-item', row.VersionOf || row.Id);
+                shown.set(tr, row);
                 activeColumns.forEach(function (column) {
                     tr.appendChild(cell(row, column, depth, column === firstColumn && row.Expandable && nestedView));
                 });
@@ -1644,7 +1717,7 @@
                 var tr = twisty.closest('tr');
                 // Without this a second click during the request would collapse a row whose children
                 // have not arrived yet, and they would appear under a closed triangle.
-                if (twisty.getAttribute('data-busy') === '1') { return; }
+                if (twisty.hasAttribute('data-busy')) { return; }
                 if (twisty.getAttribute('aria-disabled') === 'true') { return; }
 
                 if (twisty.getAttribute('data-open') === '1') {
@@ -1655,6 +1728,7 @@
                         next.remove();
                         next = following;
                     }
+                    measure();
                     return;
                 }
 
@@ -1681,6 +1755,10 @@
                 });
             }
 
+            function measure() {
+                page.querySelector('.invScroll').classList.toggle('invTall', page.querySelector('#invBody').children.length > 4);
+            }
+
             function place(tr, rows, twisty, depth) {
                 if (!rows.length) {
                     // Taking the control away would drop the focus and pull the title out of line.
@@ -1695,6 +1773,7 @@
                     anchor.after(childRow);
                     anchor = childRow;
                 });
+                measure();
             }
 
             function renderTable(result) {
@@ -1708,9 +1787,10 @@
                     ? refocus || document.activeElement.getAttribute('data-key')
                     : (idle ? refocus : null);
                 var ticking = inside && document.activeElement.id === 'invPickPage';
+                var within = body.contains(document.activeElement) ? document.activeElement : null;
+                var stood = within && { tr: within.closest('tr'), tag: within.tagName };
                 head.innerHTML = '';
                 body.innerHTML = '';
-                shown = {};
 
                 activeColumns = result.Columns;
                 // Kept only while the table it describes is on screen and nothing is on its way:
@@ -1772,6 +1852,7 @@
                 });
 
                 result.Rows.forEach(function (row) { body.appendChild(buildRow(row, 0)); });
+                measure();
                 page.querySelector('#invEmpty').textContent = t('Empty', 'Nothing here.');
                 page.querySelector('#invEmpty').style.display = result.Rows.length ? 'none' : '';
                 showPicks();
@@ -1784,6 +1865,35 @@
                     })[0];
                     if (back) { back.focus(); }
                 }
+                if (stood || !idle) { standing = stood; }
+            }
+
+            var standing = null;
+            var resting = null;
+
+            function rowLike(old) {
+                var was = shown.get(old);
+                return Array.prototype.filter.call(page.querySelectorAll('#invBody tr'), function (tr) {
+                    var row = shown.get(tr);
+                    return row.Id === was.Id && row.VersionOf === was.VersionOf && tr.getAttribute('data-depth') === old.getAttribute('data-depth');
+                })[0];
+            }
+
+            function firstInView(scroller) {
+                var edge = scroller.getBoundingClientRect().top + page.querySelector('#invHead').offsetHeight;
+                var tr = Array.prototype.find.call(page.querySelectorAll('#invBody tr'), function (one) {
+                    return one.getBoundingClientRect().bottom > edge;
+                });
+                return tr ? { tr: tr, at: tr.getBoundingClientRect().top } : null;
+            }
+
+            function stand() {
+                var stood = standing;
+                standing = null;
+                if (!stood || document.activeElement !== document.body) { return; }
+                var again = rowLike(stood.tr);
+                var control = again && again.querySelector(stood.tag);
+                if (control) { control.focus({ preventScroll: true }); }
             }
 
             var dragKey = null;
@@ -1851,7 +1961,7 @@
             }
 
             function renderFooter(result) {
-                var count = result.TotalCount;
+                var count = result.TotalItems;
                 var one = plural.select(count) === 'one';
                 var totals = page.querySelector('#invTotals');
                 totals.textContent = '';
@@ -1866,7 +1976,7 @@
                     totals.appendChild(piece);
                 });
 
-                var pages = Math.max(1, Math.ceil(count / state.limit));
+                var pages = Math.max(1, Math.ceil(result.TotalCount / state.limit));
                 var current = Math.floor(state.start / state.limit) + 1;
                 page.querySelector('#invPage').textContent = current.toLocaleString(culture) + ' / ' + pages.toLocaleString(culture);
                 var prev = page.querySelector('#invPrev');
@@ -1883,6 +1993,7 @@
             function clear() {
                 page.querySelector('#invHead').innerHTML = '';
                 page.querySelector('#invBody').innerHTML = '';
+                measure();
                 page.querySelector('#invGroups').innerHTML = '';
                 linked.invColumnsPanel.style.display = 'none';
                 page.querySelector('#invTotals').textContent = '';
@@ -1892,13 +2003,13 @@
                 page.querySelector('#invColumnsBtn').disabled = true;
                 page.querySelector('#invColumnsBtn').setAttribute('aria-expanded', 'false');
                 page.querySelector('#invPickBtn').disabled = true;
-                endPicking();
-                shown = {};
+                dropAll();
                 activeColumns = [];
                 firstColumn = null;
                 anyExpandable = false;
                 drawn = null;
                 state.total = 0;
+                showPicks();
             }
 
             function answers(what) {
@@ -1923,7 +2034,7 @@
                 }
                 applied = asked.filters;
                 writeAddress(asked.kept);
-                if (picked.all !== null && picked.all !== scope()) { dropPicks(); }
+                if (picked.all !== null && picked.all !== scope()) { dropAll(); }
                 showPicks();
                 busy(true);
                 ApiClient.getJSON(url('Items', {
@@ -1955,6 +2066,7 @@
 
                     busy(false);
                     state.total = result.TotalCount;
+                    state.items = result.TotalItems;
                     var before = drawn;
                     drawn = {
                         type: state.type,
@@ -1966,37 +2078,85 @@
                         descending: state.descending,
                         start: state.start,
                         limit: state.limit,
+                        expandTo: state.expandTo,
                         total: state.total
                     };
+                    var scroller = page.querySelector('.invScroll');
+                    // The redraw before may still be opening its rows, and the place is not back yet.
+                    if (!resting || scroller.scrollTop !== resting.left) {
+                        resting = { from: scroller.scrollTop, first: scroller.scrollTop ? firstInView(scroller) : null };
+                    }
+
+                    var place = resting;
                     renderTable(result);
                     // The scroller keeps its place when its rows are replaced, which is the end of the page before.
-                    if (!before || Object.keys(drawn).some(function (key) { return key !== 'total' && before[key] !== drawn[key]; })) {
-                        page.querySelector('.invScroll').scrollTop = 0;
+                    if (!before || Object.keys(drawn).some(function (key) { return ['expandTo', 'total'].indexOf(key) === -1 && before[key] !== drawn[key]; })) {
+                        place.from = 0;
+                        scroller.scrollTop = 0;
                     }
+                    if (before && before.type !== drawn.type) { scroller.scrollLeft = 0; }
+                    place.left = scroller.scrollTop;
 
                     renderFooter(result);
                     renderColumnPicker();
-                    if (state.expandTo > 0 && nestedView) { expandTo(state.expandTo); }
+                    reopen(place);
                 }).catch(function () {
                     if (mine !== generation) { return; }
                     busy(false);
-                    if (answers(drawn)) {
-                        state.sortBy = drawn.sortBy;
-                        state.descending = drawn.descending;
-                        state.start = drawn.start;
-                        state.limit = drawn.limit;
-                        state.total = drawn.total;
-                        renderPageSizes();
-                        writeAddress(listing().kept);
-                    } else {
-                        clear();
-                        // The toast fades, and a first load that failed would leave nothing behind it.
-                        var blank = page.querySelector('#invEmpty');
-                        blank.textContent = t('LoadFailed', 'Could not load the inventory.');
-                        blank.style.display = '';
-                    }
+                    failed();
+                });
+            }
 
-                    Dashboard.alert(t('LoadFailed', 'Could not load the inventory.'));
+            function failed() {
+                if (!undo()) {
+                    clear();
+                    // The toast fades, and a first load that failed would leave nothing behind it.
+                    var blank = page.querySelector('#invEmpty');
+                    blank.textContent = t('LoadFailed', 'Could not load the inventory.');
+                    blank.style.display = '';
+                }
+
+                Dashboard.alert(t('LoadFailed', 'Could not load the inventory.'));
+            }
+
+            // Back to what the table on screen shows, as long as it still answers what is asked.
+            function undo() {
+                var wanted = state.expandTo;
+                if (drawn) { state.expandTo = drawn.expandTo; }
+                if (!answers(drawn)) {
+                    state.expandTo = wanted;
+                    return false;
+                }
+
+                state.sortBy = drawn.sortBy;
+                state.descending = drawn.descending;
+                state.start = drawn.start;
+                state.limit = drawn.limit;
+                state.total = drawn.total;
+                page.querySelector('#invEmpty').style.display = drawn.total ? 'none' : '';
+                page.querySelector('#invPickBtn').disabled = !kinds().length;
+                renderExpandBar();
+                renderPageSizes();
+                renderColumnPicker();
+                writeAddress(listing().kept);
+                showPicks();
+                resting = null;
+                return true;
+            }
+
+            function reopen(place) {
+                var mine = generation;
+                var scroller = page.querySelector('.invScroll');
+                (state.expandTo > 0 && nestedView ? expandTo(state.expandTo) : Promise.resolve()).then(function () {
+                    if (mine !== generation) { return; }
+                    resting = null;
+                    stand();
+                    // Browsers clamp the place while the rows below the top level are gone.
+                    if (place.from && scroller.scrollTop === place.left) {
+                        scroller.scrollTop = place.from;
+                        var again = place.first && rowLike(place.first.tr);
+                        if (again) { scroller.scrollTop += again.getBoundingClientRect().top - place.first.at; }
+                    }
                 });
             }
 
@@ -2058,7 +2218,9 @@
                 var held = document.activeElement === trigger;
                 [page.querySelector('#invCsv'), page.querySelector('#invOds')].forEach(function (button) { button.disabled = true; });
                 hold(trigger);
-                fetch(target, { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } })
+                saving.then(function () {
+                    return fetch(target, { headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' } });
+                })
                     .then(function (response) {
                         if (!response.ok) { throw new Error(response.status); }
                         var named = /filename=([^;]+)/.exec((response.headers && response.headers.get('Content-Disposition')) || '');
@@ -2179,12 +2341,7 @@
 
             page.querySelector('#invPickAll').addEventListener('click', function () {
                 var held = document.activeElement === this;
-                // A top-level row ticked by hand is either in the listing or not part of it.
-                Object.keys(picked.ids).forEach(function (id) {
-                    if (picked.ids[id]) { delete picked.ids[id]; }
-                });
                 picked.all = scope();
-                picked.except = {};
                 showPicks();
                 if (held) { page.querySelector('#invAddTo').focus(); }
             });
@@ -2270,17 +2427,20 @@
                 });
                 var mine = ++visit;
                 generation++;
-                var restored = readAddress();
+                restored = readAddress();
+                awaited = true;
                 if (opened === null) { opened = location.hash; }
                 home = address().path;
                 // The box keeps its text while the view sits in the dom.
-                state.search = page.querySelector('#invSearch').value.trim();
-                culture = document.documentElement.getAttribute('lang') || 'en-US';
-                try { (0).toLocaleString(culture); } catch (e) { culture = 'en-US'; }
-                plural = new Intl.PluralRules(culture);
+                var box = page.querySelector('#invSearch');
+                var stood = box.value;
+                if (state.search !== stood.trim()) { state.start = 0; }
+                state.search = stood.trim();
+                localize();
                 // English until the strings arrive, rather than a row of blank buttons.
                 applyStaticLabels();
                 page.querySelector('#invFilterBtn').disabled = true;
+                linked.invFilterPanel.inert = true;
                 page.querySelector('#invPickBtn').disabled = true;
                 // The view stays in the DOM, so a message from last time would be read out again
                 // before anything has been asked for.
@@ -2288,6 +2448,7 @@
                 Dashboard.showLoadingMsg();
                 ApiClient.getJSON(url('Schema')).then(function (result) {
                     if (mine !== visit) { return; }
+                    awaited = false;
                     Dashboard.hideLoadingMsg();
                     schema.mediaTypes = result.MediaTypes;
                     schema.columns = result.Columns;
@@ -2296,14 +2457,21 @@
                     // An unsupported language is served English, so the strings set the plural rule.
                     try { plural = new Intl.PluralRules(result.Culture); }
                     catch (e) { plural = new Intl.PluralRules('en'); }
-                    if (restored) { take(restored); }
+                    if (restored) {
+                        // Typed while the answer was on its way, the box is newer than the address.
+                        if (box.value !== stood) { restored.search = box.value; }
+                        clearTimeout(searchTimer);
+                        take(restored);
+                    }
                     state.limit = result.PageSize || state.limit;
+                    state.start -= state.start % state.limit;
                     renderPageSizes();
                     page.querySelector('#invGroups').innerHTML = '';
                     typeKeys = null;
                     applyStaticLabels();
                     renderFilters();
-                    page.querySelector('#invFilterBtn').disabled = false;
+                    page.querySelector('#invFilterBtn').disabled = !schema.mediaTypes.length;
+                    linked.invFilterPanel.inert = !schema.mediaTypes.length;
 
                     var wanted = result.MediaTypes.filter(function (type) {
                         return type.MediaType === state.type;
@@ -2318,6 +2486,7 @@
                         state.levels = [];
                         renderTypes();
                         renderExpandBar();
+                        endPicking();
                         clear();
                         page.querySelector('#invEmpty').style.display = '';
                     }
@@ -2325,30 +2494,24 @@
                     exportable(result.MediaTypes.length > 0);
                 }).catch(function () {
                     if (mine !== visit) { return; }
+                    awaited = false;
                     Dashboard.hideLoadingMsg();
-                    applyStaticLabels();
-                    page.querySelector('#invFilterBtn').disabled = !schema.columns.length;
-                    if (!schema.columns.length) {
-                        clear();
-                        exportable(false);
-                        var blank = page.querySelector('#invEmpty');
-                        blank.textContent = t('LoadFailed', 'Could not load the inventory.');
-                        blank.style.display = '';
-                    }
-
-                    Dashboard.alert(t('LoadFailed', 'Could not load the inventory.'));
+                    page.querySelector('#invFilterBtn').disabled = !schema.mediaTypes.length;
+                    linked.invFilterPanel.inert = !schema.mediaTypes.length;
+                    exportable(schema.mediaTypes.length > 0);
+                    failed();
                 });
             });
 
             // Sent to the address a view was opened at, the web client keeps that view without showing it again.
             function follow() {
                 if (!showing || location.hash !== opened || location.hash === written || !schema.mediaTypes.length) { return; }
-                var restored = readAddress();
-                if (!restored) {
-                    writeAddress(listing().kept);
-                    return;
-                }
+                restored = readAddress();
+                if (awaited) { return; }
+                if (restored) { openAddress(); } else { writeAddress(listing().kept); }
+            }
 
+            function openAddress() {
                 clearTimeout(searchTimer);
                 clearTimeout(filterTimer);
                 take(restored);

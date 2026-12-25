@@ -29,6 +29,9 @@ namespace Jellyfin.Plugin.Inventory;
 /// </summary>
 public sealed partial class InventoryService : IDisposable
 {
+    // Jellyfin announces a changed item before it has written its people and kept playback, and doesn't announce those.
+    private const int SettleMilliseconds = 5000;
+
     private static readonly StringComparer _natural = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
     private static readonly char[] _delimiters = [' ', '-', '_', '.'];
@@ -51,16 +54,20 @@ public sealed partial class InventoryService : IDisposable
     // Reading playback for every user costs a query each, so the totals are copied onto their own set.
     private readonly ConcurrentDictionary<Level, Cached> _everyone = new();
 
-    private readonly ConcurrentDictionary<BaseItemKind, Counted> _versioned = new();
+    private readonly ConcurrentDictionary<BaseItemKind, Versioned> _versioned = new();
 
     private readonly object _userLock = new();
 
     // A set still building when the library changes is dropped the next time it is asked for.
     private int _generation;
 
+    private long _changed;
+
     private int _userStamp;
 
     private Counted? _books;
+
+    private Merged? _merged;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InventoryService"/> class.
@@ -118,7 +125,7 @@ public sealed partial class InventoryService : IDisposable
             // Music filed loose in a library has tracks and no album, and a tab listing the empty
             // album level would carry no row to reach them from.
             var available = levels.Where((l, i) => i >= first && counts[i] > 0).Select(l => new Level(l)).ToList();
-            if (counts[^1] > 0 && Hierarchy.Versioned(levels[^1]) && VersionCount(levels[^1]) > 0)
+            if (counts[^1] > 0 && Hierarchy.Versioned(levels[^1]) && Counts(levels[^1]).HasVersions)
             {
                 available.Add(new Level(levels[^1], true));
             }
@@ -163,8 +170,12 @@ public sealed partial class InventoryService : IDisposable
     }
 
     // Jellyfin keeps an extra in the general query, so it is counted and taken off again.
-    private int Count(BaseItemKind kind)
-        => kind == BaseItemKind.Folder ? BookCount() : Total(kind, []) - Total(kind, Enum.GetValues<ExtraType>());
+    private int Count(BaseItemKind kind) => kind switch
+    {
+        BaseItemKind.Folder => BookCount(),
+        _ when kind == BaseItemKind.Series || Hierarchy.Versioned(kind) => Counts(kind).Rows,
+        _ => Total(kind, []) - Total(kind, Enum.GetValues<ExtraType>())
+    };
 
     private int BookCount()
     {
@@ -182,21 +193,21 @@ public sealed partial class InventoryService : IDisposable
     }
 
     // Counted off the items rather than the rows, which would build every tab to draw the tabs.
-    private int VersionCount(BaseItemKind kind)
+    private Versioned Counts(BaseItemKind kind)
     {
         var generation = Volatile.Read(ref _generation);
         if (_versioned.TryGetValue(kind, out var known) && known.Generation == generation)
         {
-            return known.Count;
+            return known;
         }
 
-        var count = Items(kind).OfType<Video>().Count(HasVersions);
-        _versioned[kind] = new Counted(generation, count);
-        return count;
+        var items = Items(kind);
+        var listed = items.Select(i => i.Id).ToHashSet();
+        return _versioned[kind] = new Versioned(generation, items.Count, items.OfType<Video>().Any(v => Versions(v, listed).Length > 1));
     }
 
     private static bool HasVersions(Video video)
-        => video.PrimaryVersionId is null && (video.LocalAlternateVersions.Length > 0 || video.LinkedAlternateVersions.Length > 0);
+        => video.LocalAlternateVersions.Length > 0 || video.LinkedAlternateVersions.Length > 0;
 
     private int Total(BaseItemKind kind, ExtraType[] extras) => _libraryManager.GetCount(new InternalItemsQuery
     {
@@ -247,7 +258,7 @@ public sealed partial class InventoryService : IDisposable
     {
         var listed = Hierarchy.Resolve(mediaType, level)
             ?? throw new ArgumentException($"Unknown media type '{mediaType}' or level '{level}'.", nameof(mediaType));
-        search = search is null ? null : RowFilter.Composed(search);
+        search = search is null ? null : RowFilter.Plain(search);
 
         // The account list is what notices one that came or went, and a request that spans three
         // levels would otherwise ask the database for it three times over.
@@ -311,7 +322,7 @@ public sealed partial class InventoryService : IDisposable
 
         if (except is { Count: > 0 })
         {
-            rows = rows.Where(r => !except.Contains(r.Id)).ToArray();
+            rows = rows.Where(r => !except.Contains(r.VersionOf ?? r.Id)).ToArray();
         }
 
         // A series and its episodes can both match, and the bytes are then counted twice.
@@ -345,25 +356,28 @@ public sealed partial class InventoryService : IDisposable
         {
             var order = sortColumn.Sort ?? sortColumn.Value;
             sorted = rows.OrderBy(
-                r => SortKey(order(r)),
+                r => r.Mixed?.Contains(sortColumn.Key) == true ? null : SortKey(order(r)),
                 NullsLastComparer.For(descending, sortColumn.Key == "name"));
         }
 
         var mixed = Translations.Get(culture, "Mixed");
         var tops = spanning && levels.Count > 1 ? Shared(new Level(levels[0])).DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.Name) : null;
+        var sent = columns.Append(Columns.Find("name")!).DistinctBy(c => c.Key).ToArray();
         var page = sorted.Skip(startIndex).Take(limit)
             .Select(r => new InventoryRowResult(
                 r.Id,
                 r.ParentId,
                 r.Expandable,
-                columns.ToDictionary(c => c.Key, c => Present(r, c, mixed)),
-                Within(r, tops)));
+                sent.ToDictionary(c => c.Key, c => Present(r, c, mixed)),
+                Within(r, tops),
+                r.VersionOf));
 
         return new InventoryPage(
             page,
             rows.Count,
+            rows.DistinctBy(r => r.VersionOf ?? r.Id).Count(),
             counted.Sum(r => r.Size ?? 0),
-            Math.Round(counted.Sum(r => r.Duration ?? 0), 3));
+            Math.Round(counted.DistinctBy(r => r.VersionOf ?? r.Id).Sum(r => r.Duration ?? 0), 3));
     }
 
     /// <inheritdoc />
@@ -384,9 +398,15 @@ public sealed partial class InventoryService : IDisposable
         => row.Mixed?.Contains(column.Key) == true ? mixed : column.Value(row);
 
     private static string? Within(InventoryRow row, Dictionary<Guid, string>? tops)
-        => tops is not null && row.AncestorId is { } top && top != row.Id && tops.TryGetValue(top, out var name) && !row.Name.StartsWith(name, StringComparison.Ordinal)
+        => tops is not null && row.AncestorId is { } top && top != row.Id && tops.TryGetValue(top, out var name) && !Opens(row.Name, name)
             ? name
             : null;
+
+    // A file name can't hold a colon, so "Star Trek: Picard" comes as "Star Trek - Picard S01E01".
+    private static bool Opens(string text, string name)
+        => string.Concat(name.Where(char.IsLetterOrDigit)) is { Length: > 0 } letters
+            ? string.Concat(text.Where(char.IsLetterOrDigit)).StartsWith(letters, StringComparison.Ordinal)
+            : text.StartsWith(name, StringComparison.Ordinal);
 
     private static bool Covered(InventoryRow row, HashSet<Guid> present, Dictionary<Guid, Guid> parents)
     {
@@ -412,11 +432,11 @@ public sealed partial class InventoryService : IDisposable
     // Jellyfin gives an item kept in several versions the path of the one it plays by default.
     private static bool Matches(InventoryRow row, string search)
         => Holds(row.Name, search) || Holds(row.SeriesName, search)
-            || (row.Versions.Count == 0 ? Holds(row.Path, search) : row.Versions.All(v => Holds(v.Path, search)))
+            || (row.Versions.Count == 0 ? row.Folders.Append(row.Path).All(p => Holds(p, search)) : row.Versions.All(v => Holds(v.Path, search)))
             || Holds(row.Artists, search) || Holds(row.Authors, search) || Holds(row.Narrators, search);
 
     private static bool Holds(string? text, string search)
-        => text is not null && RowFilter.Composed(text).Contains(search, StringComparison.OrdinalIgnoreCase);
+        => text is not null && RowFilter.Plain(text).Contains(search, StringComparison.OrdinalIgnoreCase);
 
     private static bool Holds(IReadOnlyList<string>? names, string search) => names?.Any(name => Holds(name, search)) == true;
 
@@ -456,6 +476,7 @@ public sealed partial class InventoryService : IDisposable
             return;
         }
 
+        Volatile.Write(ref _changed, Environment.TickCount64);
         Interlocked.Increment(ref _generation);
         _cache.Clear();
         _perUser.Clear();
@@ -477,18 +498,27 @@ public sealed partial class InventoryService : IDisposable
         }
 
         // A play by anyone moves the totals, so they go whichever user wrote it.
-        foreach (var kind in levels)
+        foreach (var kind in levels.Reverse())
         {
             _everyone.TryRemove(new Level(kind), out _);
             _everyone.TryRemove(new Level(kind, true), out _);
         }
 
-        // By entry rather than by key, or a set another thread has just published is taken with it.
-        foreach (var entry in _perUser)
+        DropPerUser(key => (key.UserId == e.UserId || key.Everyone) && levels.Contains(key.Level.Kind));
+    }
+
+    // The innermost level goes first, or a request in between folds a series out of the episodes about to go.
+    private void DropPerUser(Func<(Level Level, Guid UserId, bool Everyone), bool> stale)
+    {
+        foreach (var innermost in new[] { true, false })
         {
-            if ((entry.Key.UserId == e.UserId || entry.Key.Everyone) && levels.Contains(entry.Key.Level.Kind))
+            // By entry rather than by key, or a set another thread has just published is taken with it.
+            foreach (var entry in _perUser)
             {
-                _perUser.TryRemove(entry);
+                if (stale(entry.Key) && (!innermost || Hierarchy.Of(entry.Key.Level.Kind)?[^1] == entry.Key.Level.Kind))
+                {
+                    _perUser.TryRemove(entry);
+                }
             }
         }
     }
@@ -527,6 +557,7 @@ public sealed partial class InventoryService : IDisposable
             }
 
             var playback = _userDataManager.GetUserDataBatch(Played(level.Kind, basis), user);
+            var films = level.Versions ? Rows(new Level(level.Kind), user, everyone).ToDictionary(r => r.Id) : [];
 
             return basis.Select(row =>
             {
@@ -539,6 +570,13 @@ public sealed partial class InventoryService : IDisposable
                     copy.PlayCount += data.PlayCount;
                     copy.LastPlayed = Later(copy.LastPlayed, data.LastPlayedDate);
                     copy.Played |= data.Played;
+                }
+
+                // Jellyfin keeps a playlist on the film, and a version added to a film already played stays without a record.
+                if (row.VersionOf is { } id && films.TryGetValue(id, out var film))
+                {
+                    copy.Playlists = film.Playlists;
+                    copy.Played = film.Played;
                 }
 
                 return copy;
@@ -562,13 +600,7 @@ public sealed partial class InventoryService : IDisposable
                 _userStamp = stamp;
                 _everyone.Clear();
                 var present = users.Select(u => u.Id).ToHashSet();
-                foreach (var entry in _perUser)
-                {
-                    if (entry.Key.Everyone || !present.Contains(entry.Key.UserId))
-                    {
-                        _perUser.TryRemove(entry);
-                    }
-                }
+                DropPerUser(key => key.Everyone || !present.Contains(key.UserId));
             }
 
             return users;
@@ -627,9 +659,12 @@ public sealed partial class InventoryService : IDisposable
             index++;
         }
 
+        var films = level.Versions ? Everyone(new Level(level.Kind)).ToDictionary(r => r.Id) : [];
         for (var at = 0; at < copies.Length; at++)
         {
-            copies[at].PlayedBy = watchers[at] ?? (IReadOnlyList<int>)[];
+            copies[at].PlayedBy = copies[at].VersionOf is { } id && films.TryGetValue(id, out var film)
+                ? film.PlayedBy
+                : watchers[at] ?? (IReadOnlyList<int>)[];
         }
 
         return copies;
@@ -725,13 +760,14 @@ public sealed partial class InventoryService : IDisposable
     {
         // Stamped when the entry is made and not when it finishes, or a set folded from one that
         // was still building would hold older rows under the newer number.
-        if (cache.TryGetValue(key, out var existing) && existing.Generation != Volatile.Read(ref _generation))
+        if (cache.TryGetValue(key, out var existing) && (existing.Generation != Volatile.Read(ref _generation) || Unsettled(existing)))
         {
             cache.TryRemove(new KeyValuePair<TKey, Cached>(key, existing));
         }
 
         var entry = cache.GetOrAdd(key, k => new Cached(
             Volatile.Read(ref _generation),
+            Environment.TickCount64,
             new Lazy<IReadOnlyList<InventoryRow>>(() => build(k), LazyThreadSafetyMode.ExecutionAndPublication)));
 
         try
@@ -746,6 +782,12 @@ public sealed partial class InventoryService : IDisposable
         }
     }
 
+    private bool Unsettled(Cached entry)
+    {
+        var settled = Volatile.Read(ref _changed) + SettleMilliseconds;
+        return entry.Started < settled && Environment.TickCount64 >= settled;
+    }
+
     private IReadOnlyList<InventoryRow> BuildRows(Level level)
     {
         if (level.Versions)
@@ -758,9 +800,11 @@ public sealed partial class InventoryService : IDisposable
         var levels = Hierarchy.Of(kind);
         var leaf = levels is null ? kind : levels[^1];
         var items = Items(kind);
-        var roots = _libraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList();
+        // Jellyfin keeps a renamed library under its old name as well until the next scan.
+        var roots = Libraries().OrderByDescending(f => Directory.Exists(f.Path)).ToList();
         var libraries = new Dictionary<Guid, string?>();
         var listed = items.Select(i => i.Id).ToHashSet();
+        var merged = Merge();
         var rows = new List<InventoryRow>(items.Count);
 
         if (leaf == kind)
@@ -778,7 +822,7 @@ public sealed partial class InventoryService : IDisposable
             // Only a book has an author or a narrator, and asking is one query per item.
             var credited = kind is BaseItemKind.Book or BaseItemKind.AudioBook;
             var books = kind == BaseItemKind.AudioBook ? BookFolders(items) : null;
-            if (books is not null)
+            if (levels?.Count > 1)
             {
                 items = InPlayOrder(items).ToArray();
             }
@@ -786,6 +830,7 @@ public sealed partial class InventoryService : IDisposable
             foreach (var item in items)
             {
                 var row = NewRow(item, roots, libraries);
+                Move(row, merged);
                 if (!timed)
                 {
                     row.Duration = null;
@@ -848,9 +893,18 @@ public sealed partial class InventoryService : IDisposable
             foreach (var item in items)
             {
                 var row = NewRow(item, roots, libraries);
+                Move(row, merged);
                 var children = byParent[item.Id].ToArray();
                 Fold(row, children);
                 row.Expandable = below[item.Id].Any();
+
+                var others = merged.Others[item.Id].ToArray();
+                if (others.Length > 0)
+                {
+                    row.Folders = others.Select(o => o.Path).ToArray();
+                    row.Mixed = new HashSet<string>(row.Mixed ?? new HashSet<string>(), StringComparer.Ordinal) { "path" };
+                    row.DateAdded = others.Append(item).Min(o => o.DateCreated > DateTime.MinValue ? o.DateCreated : (DateTime?)null);
+                }
 
                 if (kind == BaseItemKind.Folder && children.Length > 0)
                 {
@@ -887,7 +941,7 @@ public sealed partial class InventoryService : IDisposable
         for (var at = 0; at < rows.Count; at++)
         {
             var row = rows[at];
-            row.Collections = Listed(collections[row.Id]);
+            row.Collections = Listed(merged.Others[row.Id].Select(o => o.Id).Prepend(row.Id).SelectMany(id => collections[id]));
             row.SortName = SortName(row.Name, items[at].ForcedSortName);
 
             // Jellyfin keeps genres and collections on an item, not on its other versions.
@@ -904,25 +958,50 @@ public sealed partial class InventoryService : IDisposable
         return rows;
     }
 
-    /// <summary>
-    /// Orders the files of a book, an album or a show the way their tab lists them: by disc or season, then by track or episode, then by path.
-    /// </summary>
-    /// <param name="files">The files.</param>
-    /// <returns>The files in that order.</returns>
-    public static IEnumerable<BaseItem> InPlayOrder(IEnumerable<BaseItem> files)
+    private static IEnumerable<BaseItem> InPlayOrder(IEnumerable<BaseItem> files)
         => files
-            .OrderBy(f => f.ParentIndexNumber ?? DiscNumber(Path.GetDirectoryName(f.Path)) ?? 0)
+            .OrderBy(f => f.ParentIndexNumber ?? Number(PartName(), Path.GetDirectoryName(f.Path)) ?? 0)
             .ThenBy(f => f.IndexNumber ?? 0)
             .ThenBy(f => f.Path, _natural);
+
+    /// <summary>
+    /// Gets the files the table lists below each book, album, show or season, in that order.
+    /// </summary>
+    /// <param name="kind">The kind of folder.</param>
+    /// <returns>The ids of the files by the id of their folder.</returns>
+    public ILookup<Guid, Guid> Leaves(BaseItemKind kind)
+    {
+        var levels = Hierarchy.Of(kind);
+        var files = levels is null || levels[^1] == kind ? [] : Shared(new Level(levels[^1]));
+        return files.ToLookup(r => (levels![0] == kind ? r.AncestorId : r.ParentId) ?? Guid.Empty, r => r.Id);
+    }
 
     // Taken from the name the row shows rather than the item's own, which for an episode or a track
     // leads with its number and for an audiobook is not the album it is shown by.
     private string SortName(string name, string? forced)
         => BaseItem.GetSortName(string.IsNullOrEmpty(forced) ? name : forced, true, _config.Configuration);
 
-    private IReadOnlyList<BaseItem> Items(BaseItemKind kind) => kind == BaseItemKind.Folder
-        ? Books()
-        : _libraryManager.GetItemList(new InternalItemsQuery
+    private IReadOnlyList<BaseItem> Items(BaseItemKind kind)
+    {
+        if (kind == BaseItemKind.Folder)
+        {
+            return Books();
+        }
+
+        var items = Stored(kind);
+        if (kind is not (BaseItemKind.Series or BaseItemKind.Season))
+        {
+            return items;
+        }
+
+        var merged = Merge();
+        return items.Where(i => !merged.Into.ContainsKey(i.Id)).ToArray();
+    }
+
+    private BaseItem[] Stored(BaseItemKind kind)
+    {
+        var libraries = Libraries();
+        return _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [kind],
             Recursive = true,
@@ -936,7 +1015,97 @@ public sealed partial class InventoryService : IDisposable
             ],
             DtoOptions = kind == BaseItemKind.AudioBook ? Lean(ItemFields.Settings, ItemFields.ProviderIds) : Lean(ItemFields.ProviderIds)
             // A trailer or a making of belongs to the film it sits with, not to a row of its own.
-        }).Where(item => item.ExtraType is null).ToArray();
+        }).Where(item => item.ExtraType is null && Owner(item, libraries) == item).ToArray();
+    }
+
+    // Jellyfin's client shows a show kept in several folders of a library as one, under the lowest of their ids, and so its seasons.
+    private Merged Merge()
+    {
+        var generation = Volatile.Read(ref _generation);
+        if (_merged is { } known && known.Generation == generation)
+        {
+            return known;
+        }
+
+        var into = new Dictionary<Guid, BaseItem>();
+        var others = new List<BaseItem>();
+        void Add(IEnumerable<BaseItem> copies)
+        {
+            var ordered = copies.OrderBy(c => c.Id.ToString(), StringComparer.Ordinal).ToArray();
+            foreach (var copy in ordered[1..])
+            {
+                into[copy.Id] = ordered[0];
+                others.Add(copy);
+            }
+        }
+
+        foreach (var shows in Stored(BaseItemKind.Series).GroupBy(s => s.GetPresentationUniqueKey(), StringComparer.Ordinal))
+        {
+            Add(shows);
+        }
+
+        var numbered = Stored(BaseItemKind.Season).OfType<Season>().Where(s => s.IndexNumber.HasValue && !s.SeriesId.Equals(default));
+        foreach (var seasons in numbered.GroupBy(s => (Show: into.GetValueOrDefault(s.SeriesId)?.Id ?? s.SeriesId, s.IndexNumber)))
+        {
+            Add(seasons);
+        }
+
+        return _merged = new Merged(generation, into, others.ToLookup(o => into[o.Id].Id));
+    }
+
+    private static void Move(InventoryRow row, Merged merged)
+    {
+        if (row.ParentId is { } parent && merged.Into.TryGetValue(parent, out var folder))
+        {
+            row.ParentId = folder.Id;
+        }
+
+        if (row.AncestorId is { } ancestor && merged.Into.TryGetValue(ancestor, out var show))
+        {
+            row.AncestorId = show.Id;
+            row.SeriesName = show.Name;
+        }
+    }
+
+    /// <summary>
+    /// Gets the item whose row another belongs to: the film of a version, or the show or season that one in another folder is merged into.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>That item, or the item itself where it has a row of its own.</returns>
+    public BaseItem Owner(BaseItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Merge().Into.GetValueOrDefault(item.Id) ?? Owner(item, Libraries());
+    }
+
+    /// <summary>
+    /// Gets the ids Jellyfin keeps the item of a row under, one per folder of a show or season.
+    /// </summary>
+    /// <param name="item">The item of the row.</param>
+    /// <returns>Its own id and those merged into it.</returns>
+    public IEnumerable<Guid> Copies(BaseItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return Merge().Others[item.Id].Select(o => o.Id).Prepend(item.Id);
+    }
+
+    // Jellyfin 12.1 lists a version filed in another folder than its film, but its client groups the two within a library.
+    private BaseItem Owner(BaseItem item, List<Folder> libraries)
+        => item is Video video && Film(video) is { } film && Together(video, film, libraries) ? film : item;
+
+    private bool Together(Video version, Video film, List<Folder> libraries)
+        => version is Episode episode
+            ? episode.Series is { } show && (film as Episode)?.Series is { } other
+                && string.Equals(show.GetPresentationUniqueKey(), other.GetPresentationUniqueKey(), StringComparison.Ordinal)
+            : _libraryManager.GetCollectionFolders(version, libraries).Intersect(_libraryManager.GetCollectionFolders(film, libraries)).Any();
+
+    // Once a film gets a new default version, Jellyfin can leave a version pointing at a film that doesn't have it.
+    private Video? Film(Video version)
+        => version.PrimaryVersionId is { } id && _libraryManager.GetItemById(id) is Video film && film.GetAllVersions().Any(v => v.Id.Equals(version.Id))
+            ? film
+            : null;
+
+    private List<Folder> Libraries() => _libraryManager.GetUserRootFolder().Children.OfType<Folder>().ToList();
 
     private IReadOnlyList<BaseItem> Books()
     {
@@ -995,8 +1164,10 @@ public sealed partial class InventoryService : IDisposable
                 .ToDictionary(f => f.Id);
     }
 
-    private static int? DiscNumber(string? path)
-        => path is not null && DiscName().Match(Path.GetFileName(path)) is { Success: true } match
+    private static int? DiscNumber(string? path) => Number(DiscName(), path);
+
+    private static int? Number(Regex name, string? path)
+        => path is not null && name.Match(Path.GetFileName(path)) is { Success: true } match
             ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
             : null;
 
@@ -1008,13 +1179,17 @@ public sealed partial class InventoryService : IDisposable
                 ? book.Name ?? string.Empty
                 : album;
 
-    [GeneratedRegex(@"^(?:cd|dis[ck])\s*(\d{1,3})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:cd|dis[ck])\s*([0-9]{1,3})$", RegexOptions.IgnoreCase)]
     private static partial Regex DiscName();
 
-    // Jellyfin 12.1 lists a version filed in another library as a row of its own, which weighs itself.
-    private static Video[] Versions(Video video, HashSet<Guid> listed)
+    // The folders Jellyfin takes for parts of one album.
+    [GeneratedRegex(@"^[-.()\s]*(?:cd|digital media|dis[ck]|vol(?:ume)?|part|act)[-.()\s]*([0-9]{1,3})(?![^-.()\s])", RegexOptions.IgnoreCase)]
+    private static partial Regex PartName();
+
+    // Jellyfin 12.1 lists a version filed in another library as a row of its own, which weighs itself and the versions beside it.
+    private Video[] Versions(Video video, HashSet<Guid> listed)
         => HasVersions(video)
-            ? [video, .. video.GetAllVersions().Where(v => !v.Id.Equals(video.Id) && !listed.Contains(v.Id))]
+            ? [video, .. video.GetAllVersions().Where(v => !listed.Contains(v.Id) && (Film(v) is not { } film || film.Id.Equals(video.Id) || !listed.Contains(film.Id)))]
             : [];
 
     private InventoryRow[] VersionRows(InventoryRow item, IReadOnlyList<Video> versions, List<Folder> roots, Dictionary<Guid, string?> libraries)
@@ -1039,8 +1214,8 @@ public sealed partial class InventoryService : IDisposable
             row.SeriesName = item.SeriesName;
             row.SeasonNumber = item.SeasonNumber;
             row.EpisodeNumber = item.EpisodeNumber;
-            row.Library ??= item.Library;
             row.ParentId = item.Id;
+            row.VersionOf = item.Id;
             row.AncestorId = item.AncestorId ?? item.Id;
             rows[at] = row;
         }
@@ -1084,8 +1259,12 @@ public sealed partial class InventoryService : IDisposable
             : Path.GetFileNameWithoutExtension(video.Path);
         return video.AdditionalParts.Length == 0
             ? name ?? string.Empty
-            : Prefix([name ?? string.Empty, .. video.AdditionalParts.Select(p => Path.GetFileNameWithoutExtension(p) ?? string.Empty)]).TrimEnd(_delimiters);
+            : PartNumber().Replace(name ?? string.Empty, string.Empty);
     }
+
+    // The part number of Jellyfin's stacking rules, as in "Film - 1080p - Part 1".
+    [GeneratedRegex(@"(?:(?<=[\])}])|[ _.-]+)[(\[]?(?:cd|dvd|part|pt|dis[ck])[ _.-]*(?:[0-9]+|[a-d])[)\]]?$", RegexOptions.IgnoreCase)]
+    private static partial Regex PartNumber();
 
     // Cut back to the end of a word, or "1080p" and "1440p" would share their "1".
     private static string Prefix(IReadOnlyList<string> names)
@@ -1105,7 +1284,9 @@ public sealed partial class InventoryService : IDisposable
             }
         }
 
-        return first[..at];
+        // Jellyfin's docs put a label in square brackets, which the names then share the opening one of.
+        var bracket = first.LastIndexOfAny(['[', '(', '{'], Math.Max(at - 1, 0));
+        return first[..(bracket >= 0 && first.IndexOfAny([']', ')', '}'], bracket, at - bracket) < 0 ? bracket : at)];
     }
 
     // Items Jellyfin keeps as versions of one another are one title to it, and not counted as duplicates.
@@ -1130,7 +1311,7 @@ public sealed partial class InventoryService : IDisposable
         var titles = Titles(keys);
         // Jellyfin 12.0 clears a merged copy's PrimaryVersionId on the next scan, while the primary still lists the copy.
         var primaries = new Dictionary<Guid, Guid>();
-        foreach (var video in items.OfType<Video>().Where(HasVersions))
+        foreach (var video in items.OfType<Video>().Where(v => v.PrimaryVersionId is null && HasVersions(v)))
         {
             foreach (var version in video.GetAllVersions())
             {
@@ -1311,11 +1492,12 @@ public sealed partial class InventoryService : IDisposable
 
         if (item is Episode episode)
         {
-            row.SeriesName = episode.SeriesName;
+            // Jellyfin can leave the show and the season of a new episode empty until it refreshes it.
+            row.SeriesName = episode.SeriesName ?? episode.Series?.Name;
             row.SeasonNumber = episode.ParentIndexNumber;
             row.EpisodeNumber = episode.IndexNumber;
-            row.ParentId = Identifier(episode.SeasonId);
-            row.AncestorId = Identifier(episode.SeriesId);
+            row.ParentId = Identifier(episode.SeasonId) ?? Identifier(episode.FindSeasonId());
+            row.AncestorId = Identifier(episode.SeriesId) ?? Identifier(episode.FindSeriesId());
         }
         else if (item is Season season)
         {
@@ -1615,9 +1797,13 @@ public sealed partial class InventoryService : IDisposable
         return null;
     }
 
-    private sealed record Cached(int Generation, Lazy<IReadOnlyList<InventoryRow>> Rows);
+    private sealed record Cached(int Generation, long Started, Lazy<IReadOnlyList<InventoryRow>> Rows);
 
     private sealed record Counted(int Generation, int Count);
+
+    private sealed record Merged(int Generation, Dictionary<Guid, BaseItem> Into, ILookup<Guid, BaseItem> Others);
+
+    private sealed record Versioned(int Generation, int Rows, bool HasVersions);
 
     private sealed class NamesComparer : IEqualityComparer<IReadOnlyList<string>>
     {

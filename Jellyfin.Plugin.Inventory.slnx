@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Jellyfin.Plugin.Inventory/Jellyfin.Plugin.Inventory.csproj" />
+  <Project Path="tests/Jellyfin.Plugin.Inventory.Tests.csproj" />
 </Solution>

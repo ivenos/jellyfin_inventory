@@ -224,12 +224,17 @@ for (const [mediaType, tab] of Object.entries(tabs)) {
 
         add('Items', { mediaType, level, filters: filtered(['size', 'ge', 1000000], ['name', 'contains', 'a']) });
         add('Items', { mediaType, level, filters: filtered(['videoCodec', 'ne', 'h264'], ['duration', 'le', 3000]) });
+        for (const search of ['amelie', 'AMÉLIE', 'Leon', 'bronte', 'é', 'ue', 'ü']) {
+            add('Items', { mediaType, level, search });
+            for (const op of ['eq', 'ne', 'contains', 'notContains']) { add('Items', { mediaType, level, filters: filtered([mediaType === 'AudioBook' ? 'authors' : 'name', op, search]) }); }
+        }
+
         for (const op of ['ge', 'le', 'eq', 'ne']) {
             add('Items', { mediaType, level, filters: filtered(['quality', op, '720p']) });
         }
-        for (const value of ['German', 'en', 'FRE', 'Elvish', 'de-DE', 'Deutsch', 'ESPAÑOL', 'Spanish', 'Greek', 'pt-BR', 'zh-Hant-TW']) {
+        for (const value of ['German', 'en', 'FRE', 'Elvish', 'de-DE', 'Deutsch', 'ESPAÑOL', 'Spanish', 'Greek', 'pt-BR', 'zh-Hant-TW', 'ga']) {
             for (const key of ['audioLanguages', 'subtitleLanguages']) {
-                for (const op of ['eq', 'ne', 'contains']) { add('Items', { mediaType, level, filters: filtered([key, op, value]) }); }
+                for (const op of ['eq', 'ne', 'contains', 'notContains']) { add('Items', { mediaType, level, filters: filtered([key, op, value]) }); }
             }
         }
 
@@ -283,6 +288,12 @@ for (const level of Object.keys(defaults)) {
 
 await compare(exports);
 
+for (const [columns, mediaType] of [[['size'], 'Series'], [keys, 'Series']]) {
+    await call('Columns', { level: mediaType }, columns);
+    await backend.request('POST', 'Columns', { level: mediaType }, columns);
+    await compare([['Items', { mediaType }], ['Items', { mediaType, search: 'loki' }]]);
+}
+
 // A target the server makes gets another id in the demo, and the answers are compared under the demo's.
 const ours = new Map([...targets.Collections, ...targets.Playlists].map(({ Id }) => [Id, Id]));
 const recorded = Object.fromEntries([...targets.Collections, ...targets.Playlists].map(({ Id, Name }) => [Name, Id]));
@@ -290,13 +301,13 @@ const mapped = (answer) => JSON.stringify(answer, (key, value) => (key === 'Id' 
 const views = Object.entries(tabs).flatMap(([mediaType, tab]) => tab.Levels.flatMap((level) => ['collections', 'playlists']
     .map((key) => ['Items', { mediaType, level, filters: filtered([key, 'notEmpty']) }])));
 
-async function both(path, body) {
-    const response = await ask(`Inventory/${path}`, {}, body);
+async function both(path, body, params = {}) {
+    const response = await ask(`Inventory/${path}`, params, body);
     const theirs = response.ok ? await response.json() : `refused ${response.status}`;
-    const mine = await backend.request('POST', path, {}, { ...body, Id: ours.get(body.Id) ?? body.Id })
+    const mine = await backend.request('POST', path, params, { ...body, Id: ours.get(body.Id) ?? body.Id })
         .then((answer) => JSON.parse(JSON.stringify(answer)), (error) => `refused ${error.status}`);
     if (theirs.Id && !ours.has(theirs.Id)) { ours.set(theirs.Id, mine.Id); }
-    differ(`${path} ${JSON.stringify(body)}`, mapped(theirs), JSON.stringify(mine));
+    differ(`${path} ${JSON.stringify(params)} ${JSON.stringify(body)}`, mapped(theirs), JSON.stringify(mine));
     return theirs;
 }
 
@@ -327,9 +338,16 @@ async function holders() {
         { Ids: [godfather] }, { Ids: [breaking, mandalorian, hope] }, { Ids: [sherlock, album, folder, single] },
         { All: { MediaType: 'Series', Search: 's01e01' } }, { All: { MediaType: 'Movie', Search: 'star wars', Except: [hope] } },
         { All: { MediaType: 'Series', Search: 'loki', Except: [loki] } }, { All: { MediaType: 'Series', Search: 'loki', Except: [lokiEpisode] } },
-        { Ids: [photo, book, missing] }, { Ids: [] }, {}, { Ids: [cut.Id] },
+        { All: { MediaType: 'Movie', Search: cut.Values.name, Except: [cut.ParentId] } }, { Ids: [hope], All: { MediaType: 'Movie', Search: 'star wars', Except: [hope] } }, { Ids: [photo, book, missing] }, { Ids: [] }, {}, { Ids: [cut.Id] },
     ]) {
         await both('Targets/Held', body);
+    }
+
+    for (const All of [
+        { MediaType: 'Movie', Search: 'star wars', Except: [hope] }, { MediaType: 'Series' }, { MediaType: 'Series', Level: 'Episode' },
+        { MediaType: 'Series', Search: 'loki', SortBy: 'path', Descending: true }, { MediaType: 'Movie', Search: 'nothing at all' }, { MediaType: 'Nope' }, { MediaType: 'Movie', SortBy: 'nope' }, null,
+    ]) {
+        await both('Targets/Listed', { Ids: [hope, loki, lokiEpisode, missing, cut.Id, hope], All });
     }
 }
 
@@ -377,6 +395,15 @@ await compare([false, true].flatMap((descending) => [
     ['Items', { mediaType: 'Series', level: 'Episode', sortBy: 'playlists', descending, limit: 300 }],
     ['Items', { mediaType: 'Series', search: 'loki', sortBy: 'playlists', descending }],
 ]));
+for (const [path, params] of [
+    ['PageSize', { size: 50 }], ['PageSize', { size: 0 }], ['PageSize', { size: 10001 }],
+    ['Expand', { mediaType: 'Series', level: 'Season' }], ['Expand', { mediaType: 'Movie', level: 'Season' }],
+]) {
+    await both(path, {}, params);
+}
+
+const kept = (schema) => JSON.stringify([schema.PageSize, schema.MediaTypes.map((type) => type.ExpandedTo ?? null)]);
+differ('Schema', kept(await call('Schema')), kept(await backend.request('GET', 'Schema', {})));
 await call(settings, {}, fresh);
 console.log(`${compared} answers compared, ${differing} differ`);
 process.exit(differing ? 1 : 0);

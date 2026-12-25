@@ -29,7 +29,17 @@ public class TargetSelection
     public string? Filters { get; set; }
 
     /// <summary>
-    /// Gets or sets the ids of the rows left out.
+    /// Gets or sets the column that decides the order a playlist takes the rows in, or null for their names.
+    /// </summary>
+    public string? SortBy { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether that order is reversed.
+    /// </summary>
+    public bool Descending { get; set; }
+
+    /// <summary>
+    /// Gets or sets the ids of the items left out, each with its versions.
     /// </summary>
     public IReadOnlyList<Guid>? Except { get; set; }
 }

@@ -20,8 +20,9 @@ jobs:
       group: description-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
       PR_TITLE: ${{ github.event.pull_request.title }}
-      PR_BODY: ${{ github.event.pull_request.body }}
       TEMPLATE: https://github.com/${{ github.repository }}/blob/main/.github/PULL_REQUEST_TEMPLATE.md
     steps:
       - name: Verify the title and description
@@ -33,44 +34,75 @@ jobs:
           [[ "$PR_TITLE" =~ $pattern ]] ||
             echo "The title becomes the commit subject, so write it as a Conventional Commit: \"type: short summary\". The type is build, chore, ci, docs, feat, fix, perf, refactor, revert, style or test." >> "$errors"
 
-          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^ {0,3}<(pre|script|style|textarea)(?=[ \t>]|$).*?(?:<\/\1>[^\n]*|\z)//gims; s/<\?.*?(?:\?>|\z)//gs; s/<!\[CDATA\[.*?(?:\]\]>|\z)//gs; s/<![A-Za-z].*?(?:>|\z)//gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)//gms; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
+          # The Markdown API renders the text like the pull request page does.
+          jq --arg repo "$REPO" '{text: (.pull_request.body // ""), mode: "gfm", context: $repo}' "$GITHUB_EVENT_PATH" |
+            gh api markdown --input - > "$RUNNER_TEMP/description.html"
+          python3 - "$RUNNER_TEMP/description.html" >> "$errors" <<'EOF'
+          import os
+          import re
+          import sys
+          from html.parser import HTMLParser
 
-          section() {
-            awk -v name="## $1" '/^#{1,2}[ \t]/ { on = ($0 == name); next } on' <<< "$visible"
-          }
-          field() {
-            section "AI assistance" | awk -v want="$1" '
-              BEGIN { n = split("Tools and models|What the AI did|What you checked or changed yourself", keys, "|") }
-              {
-                for (i = 1; i <= n; i++) {
-                  prefix = "- " keys[i] ":"
-                  if (substr($0, 1, length(prefix)) == prefix) { key = keys[i]; $0 = substr($0, length(prefix) + 1); break }
-                }
-                if (key == want) value = value " " $0
-              }
-              END { gsub(/^[ \t]+|[ \t]+$/, "", value); print value }
-            '
-          }
+          SECTIONS = ("Summary", "Test plan", "AI assistance", "Checklist", "Contributor License Agreement")
+          TOOLS, DID, CHECKED = "Tools and models", "What the AI did", "What you checked or changed yourself"
 
-          for name in "Summary" "Test plan" "AI assistance"; do
-            grep -qxF "## $name" <<< "$visible" ||
-              echo "The description has no \"$name\" section. Start from the pull request template: $TEMPLATE" >> "$errors"
-          done
-          for name in "Summary" "Test plan"; do
-            ! grep -qxF "## $name" <<< "$visible" || [ -n "$(section "$name")" ] ||
-              echo "Fill in \"$name\" in the pull request description." >> "$errors"
-          done
 
-          tools=$(field "Tools and models")
-          if ! grep -qxF "## AI assistance" <<< "$visible"; then
-            :
-          elif [ -z "$tools" ]; then
-            echo "Fill in \"Tools and models\" under \"AI assistance\", or write \"None\" if you didn't use AI." >> "$errors"
-          elif ! [[ "${tools,,}" =~ ^none\.?$ ]]; then
-            for name in "What the AI did" "What you checked or changed yourself"; do
-              [ -n "$(field "$name")" ] || echo "Fill in \"$name\" under \"AI assistance\". Without AI, write only \"None\" under \"Tools and models\"." >> "$errors"
-            done
-          fi
+          class Description(HTMLParser):
+              def __init__(self, html):
+                  super().__init__()
+                  self.sections, self.lines, self.heading = {}, [""], None
+                  self.feed(html)
+
+              def handle_starttag(self, tag, attrs):
+                  if tag in ("h1", "h2"):
+                      self.lines.append(self.heading or "")
+                      self.heading = ""
+                  elif tag == "img":
+                      self.handle_data("image")
+                  elif tag in ("li", "p", "br", "h3", "h4", "h5", "h6"):
+                      self.lines.append("")
+
+              def handle_endtag(self, tag):
+                  if tag in ("h1", "h2") and self.heading is not None:
+                      heading, self.heading = self.heading.strip(), None
+                      if heading in SECTIONS:
+                          self.lines = self.sections.setdefault(heading, [])
+                      else:
+                          self.lines.append(heading)
+                      self.lines.append("")
+
+              def handle_data(self, data):
+                  if self.heading is not None:
+                      self.heading += data
+                  else:
+                      self.lines[-1] += data
+
+
+          with open(sys.argv[1], encoding="utf-8") as file:
+              sections = Description(file.read()).sections
+
+          for name in ("Summary", "Test plan", "AI assistance"):
+              if name not in sections:
+                  print(f'The description has no "{name}" section. Start from the pull request template: {os.environ["TEMPLATE"]}')
+          for name in ("Summary", "Test plan"):
+              if name in sections and not "".join(sections[name]).strip():
+                  print(f'Fill in "{name}" in the pull request description.')
+
+          if "AI assistance" in sections:
+              fields, current = {TOOLS: "", DID: "", CHECKED: ""}, None
+              for line in sections["AI assistance"]:
+                  key, colon, value = line.partition(":")
+                  if colon and key.strip() in fields:
+                      current, line = key.strip(), value
+                  if current:
+                      fields[current] = f"{fields[current]} {line}".strip()
+              if not fields[TOOLS]:
+                  print(f'Fill in "{TOOLS}" under "AI assistance". Without AI, write "- {TOOLS}: None".')
+              elif not re.fullmatch(r"none\.?", fields[TOOLS], re.IGNORECASE):
+                  for name in (DID, CHECKED):
+                      if not fields[name]:
+                          print(f'Fill in "{name}" under "AI assistance". Without AI, write only "None" under "{TOOLS}".')
+          EOF
 
           if [ -s "$errors" ]; then
             sed 's/^/::error::/' "$errors"
@@ -100,7 +132,6 @@ jobs:
       AUTHOR_ID: ${{ github.event.pull_request.user.id }}
       OWNER: ${{ github.repository_owner }}
       OWNER_ID: ${{ github.repository_owner_id }}
-      PR_BODY: ${{ github.event.pull_request.body }}
       PR_COMMITS: ${{ github.event.pull_request.commits }}
       PR_FILES: ${{ github.event.pull_request.changed_files }}
     steps:
@@ -111,26 +142,63 @@ jobs:
           commits="$RUNNER_TEMP/commits.json"
           : > "$errors"
 
-          agreement="- [x] I agree to the [Contributor License Agreement](https://github.com/$REPO/blob/main/.github/CLA.md) for this pull request and every commit I add to it."
-          visible=$(tr -d '\r' <<< "$PR_BODY" | perl -0777 -pe 's/^ {0,3}(?:<!--.*?-->|<\?.*?\?>|<!\[CDATA\[.*?\]\]>|<![A-Za-z].*?>)[^\n]*/\x01/gms; s/<!--.*?(?:-->|\z)/\x01/gs; s/^ {0,3}<(pre|script|style|textarea)(?=[ \t>]|$).*?(?:<\/\1>[^\n]*|\z)/\x01/gims; s/<\?.*?(?:\?>|\z)/\x01/gs; s/<!\[CDATA\[.*?(?:\]\]>|\z)/\x01/gs; s/<![A-Za-z].*?(?:>|\z)/\x01/gs; s/^ {0,3}((`|~)\2{2,}).*?(?:^ {0,3}\1\2*[ \t]*$|\z)/\x01/gms; s/^(?=[^\n]*[^\x01\s])[^\n]*/$&=~tr|\x01||dr/gme; s/^ {1,3}(?=\S)//gm; s/[ \t]+$//gm')
           # The Markdown API renders the text like the pull request page does.
-          rendered=$(jq -Rs --arg repo "$REPO" '{text: ., mode: "gfm", context: $repo}' <<< "$PR_BODY" | gh api markdown --input -)
-          shown=$(LINK="<a href=\"https://github.com/$REPO/blob/main/.github/CLA.md\">Contributor License Agreement</a>" perl -ne 'print "yes" if /<input [^>]*\bchecked\b[^>]*> I agree to the \Q$ENV{LINK}\E for this pull request and every commit I add to it\.<\/(?:li|p)>/i' <<< "$rendered")
-          # An HTML block ends at an empty line, so a box right below one is rendered.
-          # A line that only held a comment or code block ends no HTML block and hides no box, so it is skipped.
-          if ! awk -v want="${agreement,,}" '
-            BEGIN { mark = sprintf("%c", 1) }
-            { rest = $0; gsub(mark, "", rest) }
-            rest != $0 && rest ~ /^[ \t]*$/ { next }
-            tolower($0) == want && (above == "" || (above == "## contributor license agreement" && before == "")) { found = 1 }
-            { before = above; above = tolower($0) }
-            END { exit !found }' <<< "$visible"; then
-            echo "The CLA checkbox is not ticked. Edit the pull request description and tick the box under \"Contributor License Agreement\". Keep an empty line above the box." >> "$errors"
-          elif grep -qixF -- "${agreement/\[x\]/[ ]}" <<< "$visible"; then
-            echo "The description has the CLA checkbox twice, ticked and not ticked. Keep the ticked one." >> "$errors"
-          elif [ -z "$shown" ]; then
-            echo "GitHub does not show the CLA checkbox as ticked. Put the box in a list of its own, outside of code blocks. Don't define a link named x." >> "$errors"
-          fi
+          jq --arg repo "$REPO" '{text: (.pull_request.body // ""), mode: "gfm", context: $repo}' "$GITHUB_EVENT_PATH" |
+            gh api markdown --input - > "$RUNNER_TEMP/description.html"
+          python3 - "$RUNNER_TEMP/description.html" >> "$errors" <<'EOF'
+          import os
+          import sys
+          from html.parser import HTMLParser
+
+          TEXT = "I agree to the Contributor License Agreement for this pull request and every commit I add to it."
+          LINK = f"https://github.com/{os.environ['REPO']}/blob/main/.github/CLA.md"
+          # Tags GitHub keeps that strike out, shrink or hide what they hold.
+          UNSEEN = ("code", "del", "h5", "h6", "rp", "rt", "s", "samp", "strike", "sub", "sup", "tt")
+
+
+          class Items(HTMLParser):
+              def __init__(self, html):
+                  super().__init__()
+                  self.items, self.open, self.unseen = [], [], 0
+                  self.feed(html)
+
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  for item in self.open:
+                      if tag == "input":
+                          item["boxes"].append("checked" in attrs)
+                      elif tag == "a":
+                          item["links"].append((attrs.get("href") or "").lower())
+                      elif tag != "p":
+                          item["other"] = True
+                  self.unseen += tag in UNSEEN
+                  if tag == "li":
+                      self.open.append({"text": "", "boxes": [], "links": [], "other": self.unseen > 0})
+                      self.items.append(self.open[-1])
+
+              def handle_endtag(self, tag):
+                  self.unseen -= tag in UNSEEN
+                  if tag == "li" and self.open:
+                      self.open.pop()
+
+              def handle_data(self, data):
+                  for item in self.open:
+                      item["text"] += data
+
+              def agreements(self):
+                  for item in self.items:
+                      same = " ".join(item["text"].split()).lower() == TEXT.lower()
+                      if same and item["links"] == [LINK.lower()] and len(item["boxes"]) == 1 and not item["other"]:
+                          yield item["boxes"][0]
+
+
+          with open(sys.argv[1], encoding="utf-8") as file:
+              agreements = list(Items(file.read()).agreements())
+          if True not in agreements:
+              print(f'The CLA checkbox is not ticked or its text was changed. Edit the pull request description and tick the box under "Contributor License Agreement". Keep it as in the template, with nothing added to it: https://github.com/{os.environ["REPO"]}/blob/main/.github/PULL_REQUEST_TEMPLATE.md')
+          elif False in agreements:
+              print("The description has the CLA checkbox twice, ticked and not ticked. Keep the ticked one.")
+          EOF
 
           gh api --paginate "repos/$REPO/pulls/$PR/commits" \
             --jq '.[] | {sha, login: .author.login, name: .commit.author.name, email: .commit.author.email, message: .commit.message}' > "$commits"
@@ -143,7 +211,7 @@ jobs:
 
           jq -rs --arg author "$AUTHOR" --arg owner "$OWNER" '
             .[] | select(.login != $author and .login != $owner)
-            | "Commit \(.sha[:7]) is authored by \(.login // "\(.name) <\(.email)>, which is not linked to a GitHub account"). Only the pull request author and the maintainer commit to a pull request."
+            | "Commit \(.sha[:7]) is authored by \(.login // "\(.name) <\(.email)>, which is not linked to a GitHub account. If that is you, add the address to your account and edit the description to run the check again, or amend the commit with an address of your account and push"). Only the pull request author and the maintainer commit to a pull request."
           ' "$commits" >> "$errors"
 
           jq -rs --arg author "$AUTHOR" --arg author_id "$AUTHOR_ID" --arg owner "$OWNER" --arg owner_id "$OWNER_ID" '
@@ -178,11 +246,11 @@ jobs:
           MERGED_AT: ${{ github.event.pull_request.merged_at }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          tr -d '\r' <<< "$PR_BODY" | jq -Rs \
-            --arg repo "$REPO" --arg author "$AUTHOR" --arg author_id "$AUTHOR_ID" \
+          jq --arg repo "$REPO" --arg author "$AUTHOR" --arg author_id "$AUTHOR_ID" \
             --arg merged_at "$MERGED_AT" --arg sha "$MERGE_SHA" \
             --slurpfile commits "$RUNNER_TEMP/commits.json" '
-            {body: ([
+            (.pull_request.body // "" | gsub("\r"; "")) as $description
+            | {body: ([
               "### CLA receipt",
               "",
               "@\($author) (GitHub user ID \($author_id)) agreed to the [Contributor License Agreement](https://github.com/\($repo)/blob/\($sha)/.github/CLA.md) for this pull request and every commit in it. Merged at \($merged_at) as \($sha).",
@@ -193,11 +261,11 @@ jobs:
               "",
               "<details><summary>Pull request description at merge</summary>",
               "",
-              "<pre>\(@html | .[:30000])</pre>",
+              "<pre>\($description | @html | .[-30000:])</pre>",
               "",
               "</details>"
             ] | join("\n"))}
-            ' | gh api "repos/$REPO/issues/$PR/comments" --input - > /dev/null
+            ' "$GITHUB_EVENT_PATH" | gh api "repos/$REPO/issues/$PR/comments" --input - > /dev/null
 
       - name: Report merge without CLA
         if: failure() && steps.verify.outcome == 'failure' && github.event.action == 'closed'

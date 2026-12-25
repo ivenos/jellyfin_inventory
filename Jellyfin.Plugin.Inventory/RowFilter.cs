@@ -2,14 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Jellyfin.Plugin.Inventory;
 
 /// <summary>
 /// A condition a row has to meet on one column.
 /// </summary>
-public sealed class RowFilter
+public sealed partial class RowFilter
 {
     /// <summary>
     /// The most conditions one request may carry.
@@ -30,11 +32,14 @@ public sealed class RowFilter
 
     private readonly object? _value;
 
-    private RowFilter(ColumnDefinition column, FilterOperator op, object? value)
+    private readonly string? _language;
+
+    private RowFilter(ColumnDefinition column, FilterOperator op, object? value, string? language = null)
     {
         Column = column;
         Operator = op;
         _value = value;
+        _language = language;
     }
 
     /// <summary>
@@ -143,8 +148,8 @@ public sealed class RowFilter
 
         return Operator switch
         {
-            FilterOperator.Contains => Holds(cell!),
-            FilterOperator.NotContains => !Holds(cell!),
+            FilterOperator.Contains => Holds(row, cell!),
+            FilterOperator.NotContains => !Holds(row, cell!),
             FilterOperator.Equal => Same(row, cell!),
             FilterOperator.NotEqual => !Same(row, cell!),
             FilterOperator.AtLeast => Compare(cell!) >= 0,
@@ -152,11 +157,11 @@ public sealed class RowFilter
         };
     }
 
-    internal static string Composed(string text)
+    internal static string Composed(string text, NormalizationForm form = NormalizationForm.FormC)
     {
         try
         {
-            return text.IsNormalized() ? text : text.Normalize();
+            return text.IsNormalized(form) ? text : text.Normalize(form);
         }
         catch (ArgumentException)
         {
@@ -164,6 +169,12 @@ public sealed class RowFilter
             return text;
         }
     }
+
+    internal static string Plain(string text)
+        => Ascii.IsValid(text) ? text : Composed(Accents().Replace(Composed(text, NormalizationForm.FormD), string.Empty));
+
+    [GeneratedRegex(@"[\u0300-\u036f]")]
+    private static partial Regex Accents();
 
     private static RowFilter? Read(JsonElement entry, Languages languages, out string? error)
     {
@@ -191,9 +202,7 @@ public sealed class RowFilter
         var text = Text(entry, "value");
         object? value = column.Format switch
         {
-            ColumnFormat.Text when column.Language && known.Operator is FilterOperator.Equal or FilterOperator.NotEqual
-                => string.IsNullOrEmpty(text) ? null : languages.Code(Composed(text)),
-            ColumnFormat.Text => string.IsNullOrEmpty(text) ? null : Composed(text),
+            ColumnFormat.Text => string.IsNullOrEmpty(text) ? null : known.Operator is FilterOperator.Contains or FilterOperator.NotContains ? Plain(text) : Composed(text),
             ColumnFormat.Boolean => bool.TryParse(text, out var flag) ? flag : null,
             ColumnFormat.Date => DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
             ColumnFormat.Quality => VideoQuality.Rank(text),
@@ -201,7 +210,7 @@ public sealed class RowFilter
         };
 
         error = value is null ? $"'{text}' is not a value for '{column.Key}'." : null;
-        return value is null ? null : new RowFilter(column, known.Operator, value);
+        return value is null ? null : new RowFilter(column, known.Operator, value, column.Language ? languages.Code(text!) : null);
     }
 
     private static string? Text(JsonElement entry, string property)
@@ -216,12 +225,21 @@ public sealed class RowFilter
             }
             : null;
 
-    private bool Holds(object cell)
-        => Composed(cell.ToString() ?? string.Empty).Contains((string)_value!, StringComparison.OrdinalIgnoreCase);
+    private bool Holds(InventoryRow row, object cell)
+        => Plain(cell.ToString() ?? string.Empty).Contains((string)_value!, StringComparison.OrdinalIgnoreCase) || Speaks(row);
 
-    private bool Same(InventoryRow row, object cell) => Column.Names?.Invoke(row) is { } names
-        ? names.Any(name => Compare(name) == 0)
-        : Compare(cell) == 0;
+    private bool Speaks(InventoryRow row)
+        => _language is not null && Column.Names?.Invoke(row)?.Any(name => string.Equals(Composed(name), _language, StringComparison.OrdinalIgnoreCase)) == true;
+
+    private bool Same(InventoryRow row, object cell)
+    {
+        if (_language is not null)
+        {
+            return Speaks(row);
+        }
+
+        return Column.Names?.Invoke(row) is { } names ? names.Any(name => Compare(name) == 0) : Compare(cell) == 0;
+    }
 
     private int Compare(object cell) => _value switch
     {

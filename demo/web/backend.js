@@ -29,6 +29,14 @@ function fold(text) {
     }).join('');
 }
 
+function plain(text) {
+    return fold(String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+}
+
+function itemOf(row) {
+    return row.Level === VERSION ? row.ParentId : row.Id;
+}
+
 function round(number) {
     return Math.round(number * 1000) / 1000;
 }
@@ -150,6 +158,7 @@ export function createBackend(data) {
     function language(text) {
         for (let spelled = text; ; spelled = spelled.slice(0, spelled.lastIndexOf('-'))) {
             const wanted = fold(spelled);
+            if (wanted === 'GA') { return 'gle'; }
             const culture = spelled === '' ? null : data.Cultures.find((known) => [known.DisplayName, known.Name, ...known.ThreeLetterISOLanguageNames, known.TwoLetterISOLanguageName]
                 .some((name) => fold(name) === wanted));
             const code = (culture ? kept(culture) : null) ?? named.get(wanted);
@@ -177,7 +186,7 @@ export function createBackend(data) {
         let value = null;
         if (raw !== null) {
             if (definition.Format === 'Text') {
-                value = raw === '' ? null : fold(LANGUAGES.includes(definition.Key) && (op === 'eq' || op === 'ne') ? language(raw) : raw);
+                value = raw === '' ? null : op === 'contains' || op === 'notContains' ? plain(raw) : fold(raw);
             } else if (definition.Format === 'Boolean') {
                 value = /^\s*true\s*$/i.test(raw) ? true : /^\s*false\s*$/i.test(raw) ? false : null;
             } else if (definition.Format === 'Date') {
@@ -192,7 +201,7 @@ export function createBackend(data) {
         }
 
         if (value === null) { throw new BadRequest(`'${raw}' is not a value for '${definition.Key}'.`); }
-        return { definition, op, value };
+        return { definition, op, value, spoken: LANGUAGES.includes(definition.Key) ? fold(language(raw)) : null };
     }
 
     function readFilters(schema, json) {
@@ -221,9 +230,22 @@ export function createBackend(data) {
     }
 
     // A name the page made can hold the comma the cell joins its names with.
+    function names(filter, cell, row) {
+        return row.Names?.[filter.definition.Key] ?? String(cell).split(', ');
+    }
+
+    function speaks(filter, cell, row) {
+        return names(filter, cell, row).some((part) => fold(part) === filter.spoken);
+    }
+
+    function contains(filter, cell, row) {
+        return plain(cell).includes(filter.value) || (filter.spoken !== null && speaks(filter, cell, row));
+    }
+
     function equal(filter, cell, row) {
+        if (filter.spoken !== null) { return speaks(filter, cell, row); }
         return filter.definition.List
-            ? (row.Names?.[filter.definition.Key] ?? String(cell).split(', ')).some((part) => compare(filter, part) === 0)
+            ? names(filter, cell, row).some((part) => compare(filter, part) === 0)
             : compare(filter, cell) === 0;
     }
 
@@ -240,8 +262,8 @@ export function createBackend(data) {
         }
 
         switch (filter.op) {
-            case 'contains': return fold(cell).includes(filter.value);
-            case 'notContains': return !fold(cell).includes(filter.value);
+            case 'contains': return contains(filter, cell, row);
+            case 'notContains': return !contains(filter, cell, row);
             case 'eq': return equal(filter, cell, row);
             case 'ne': return !equal(filter, cell, row);
             case 'ge': return compare(filter, cell) >= 0;
@@ -253,7 +275,7 @@ export function createBackend(data) {
     // The server searches each person on their own.
     function matches(tab, row, search) {
         const holds = (values, key) => typeof values[key] === 'string'
-            && (LISTED.includes(key) ? values[key].split(', ') : [values[key]]).some((text) => fold(text).includes(search));
+            && (LISTED.includes(key) ? values[key].split(', ') : [values[key]]).some((text) => plain(text).includes(search));
         const versions = row.Level === tab.leaf ? tab.versions.get(row.Id) : undefined;
         return SEARCHED.some((key) => (key === 'path' && versions ? versions.every((version) => holds(version.Values, key)) : holds(row.Values, key)));
     }
@@ -283,17 +305,23 @@ export function createBackend(data) {
         return answer;
     }
 
+    function opens(text, name) {
+        const letters = (words) => words.replace(/[^\p{L}\p{Nd}]/gu, '');
+        return letters(name) ? letters(text).startsWith(letters(name)) : text.startsWith(name);
+    }
+
     function shown(known, keys, row, tab) {
         const answer = {
             Id: row.Id,
             ParentId: row.ParentId,
             Expandable: row.Expandable,
-            Values: Object.fromEntries(keys.map((key) => [
+            Values: Object.fromEntries([...new Set([...keys, 'name'])].map((key) => [
                 key, row.Mixed.includes(key) ? known.Strings.Mixed : row.Values[key]])),
         };
         let top = null;
         for (let parent = tab?.byId.get(row.ParentId); parent; parent = tab.byId.get(parent.ParentId)) { top = parent; }
-        if (top && top.Id !== row.Id && tab.levels.length > 1 && !String(row.Values.name).startsWith(top.Values.name)) { answer.Within = top.Values.name; }
+        if (top && top.Id !== row.Id && tab.levels.length > 1 && !opens(String(row.Values.name), top.Values.name)) { answer.Within = top.Values.name; }
+        if (row.Level === VERSION) { answer.VersionOf = row.ParentId; }
         return answer;
     }
 
@@ -321,7 +349,7 @@ export function createBackend(data) {
 
         const search = String(params.search ?? '').normalize();
         const searching = search.trim() !== '';
-        const needle = fold(search);
+        const needle = plain(search);
         const spanning = searching && !parents && kind === tab.levels[0];
 
         let rows;
@@ -340,7 +368,7 @@ export function createBackend(data) {
             rows = rows.filter((row) => filters.every((filter) => meets(row, filter)));
         }
 
-        if (except) { rows = rows.filter((row) => !except.has(row.Id)); }
+        if (except) { rows = rows.filter((row) => !except.has(itemOf(row))); }
 
         let counted = rows;
         if (spanning && rows.length > 1) {
@@ -364,12 +392,15 @@ export function createBackend(data) {
         const start = parents ? 0 : Math.max(0, Number(params.startIndex) || 0);
         const size = Number(params.limit) || chosen.pageSize || known.PageSize;
         const limit = parents ? sorted.length : Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        const seen = new Set();
+        const films = counted.filter((row) => !seen.has(itemOf(row)) && seen.add(itemOf(row)));
 
         return {
             Rows: sorted.slice(start, start + limit).map((row) => shown(known, keys, row, spanning ? tab : null)),
             TotalCount: rows.length,
+            TotalItems: new Set(rows.map(itemOf)).size,
             TotalSize: counted.reduce((sum, row) => sum + (row.Values.size ?? 0), 0),
-            TotalDuration: round(counted.reduce((sum, row) => sum + (row.Values.duration ?? 0), 0)),
+            TotalDuration: round(films.reduce((sum, row) => sum + (row.Values.duration ?? 0), 0)),
             Columns: describe(known, keys),
         };
     }
@@ -430,8 +461,7 @@ export function createBackend(data) {
 
         for (const tab of Object.values(tabs)) {
             for (const row of tab.rows) {
-                // Jellyfin keeps a collection on the item, and a playlist on what plays.
-                const item = kind === 'Collection' && row.Level === VERSION ? tab.byId.get(row.ParentId) : row;
+                const item = row.Level === VERSION ? tab.byId.get(row.ParentId) : row;
                 const parts = listed(kind === 'Playlist' && row.Level !== tab.leaf && row.Level !== VERSION
                     ? (tab.below.get(row.Id) ?? []).flatMap(names)
                     : names(item));
@@ -454,15 +484,17 @@ export function createBackend(data) {
         return list.map((id) => id.replaceAll('-', '').toLowerCase());
     }
 
+    function listing(all, topmost, except) {
+        const { rows } = list({ mediaType: all.MediaType ?? '', level: all.Level, search: all.Search, filters: all.Filters, sortBy: all.SortBy, descending: all.Descending }, topmost, except);
+        return rows.map(itemOf);
+    }
+
     function pick(body) {
         const ids = identify(body.Ids, 'Ids');
         const except = new Set(identify(body.All?.Except, 'Except'));
-        if (body.All) {
-            const { rows } = list({ mediaType: body.All.MediaType ?? '', level: body.All.Level, search: body.All.Search, filters: body.All.Filters }, true, except);
-            ids.push(...rows.map((row) => row.Id));
-        }
+        if (body.All) { ids.push(...listing(body.All, true, except)); }
 
-        if (ids.length === 0) { throw new BadRequest('No item was given.'); }
+        if (ids.length === 0) { throw body.All ? new Unprocessable('The listing holds no item.') : new BadRequest('No item was given.'); }
         const owner = (id) => (found.has(id) ? id : Object.values(tabs).map((tab) => tab.versionOf.get(id)).find(Boolean) ?? id);
         const wanted = [...new Set(ids.map(owner))];
         return { asked: wanted.length, picked: wanted.map((id) => found.get(id)).filter(Boolean), except };
@@ -470,7 +502,7 @@ export function createBackend(data) {
 
     function playable({ tab, row }, except) {
         return (row.Level === tab.leaf ? [row] : tab.below.get(row.Id) ?? [])
-            .filter((entry) => holds(entry, 'Playlist') && !except.has(entry.Id)).map((entry) => entry.Id);
+            .filter((entry) => holds(entry, 'Playlist') && (entry === row || !except.has(entry.Id))).map((entry) => entry.Id);
     }
 
     function create(kind, name) {
@@ -543,6 +575,13 @@ export function createBackend(data) {
         return { Collections: holding('Collection', ids), Playlists: holding('Playlist', played) };
     }
 
+    function within(params, body) {
+        const ids = new Set(identify(body?.Ids, 'Ids'));
+        if (!body?.All) { throw new BadRequest('No listing was given.'); }
+        const rows = new Set(listing(body.All, false));
+        return [...ids].filter((id) => rows.has(id));
+    }
+
     const routes = {
         'GET Schema': schema,
         'GET Items': items,
@@ -553,6 +592,7 @@ export function createBackend(data) {
         'POST Expand': setExpand,
         'POST Targets': setTargets,
         'POST Targets/Held': holders,
+        'POST Targets/Listed': within,
     };
 
     return {

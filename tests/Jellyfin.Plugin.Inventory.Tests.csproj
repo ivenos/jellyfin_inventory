@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>NU1900;NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Jellyfin.Plugin.Inventory\Jellyfin.Plugin.Inventory.csproj" ReferenceOutputAssembly="false" />
+    <AssemblyMetadata Include="Root" Value="$(MSBuildThisFileDirectory).." />
+    <AssemblyMetadata Include="Plugin" Value="$(MSBuildThisFileDirectory)..\Jellyfin.Plugin.Inventory\bin\$(Configuration)\net10.0\Jellyfin.Plugin.Inventory.dll" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

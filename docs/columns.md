@@ -32,4 +32,5 @@ The column counts other items of the tab with the same title.
 - Films, series, music videos and videos match by TMDb, IMDb or TheTVDB id.
 - Albums and tracks match by MusicBrainz id.
 - Seasons and episodes match by their number in the same show.
+- A show that Jellyfin merges from several folders of a library is one row, so only its episodes kept twice count.
 - Versions of one item don't count. Items without an id stay empty.

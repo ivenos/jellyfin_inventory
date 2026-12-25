@@ -35,7 +35,7 @@ Requires Jellyfin 12.0 or newer. Older servers do not list this plugin.
    ```
    https://raw.githubusercontent.com/ivenos/jellyfin_inventory/main/manifest.json
    ```
-2. Install the Inventory plugin from the catalog, under General, and restart Jellyfin.
+2. Install the Inventory plugin from the catalog, under Available and General, and restart Jellyfin.
 3. Open the Inventory page under Plugins in the dashboard sidebar.
 
 Manual install: unpack the [latest release](https://github.com/ivenos/jellyfin_inventory/releases/latest) into `plugins/Inventory` in Jellyfin's data directory (`/config/plugins` in Docker).
@@ -63,6 +63,8 @@ Each tab offers the columns it can fill. The [column reference](docs/columns.md)
 
 Copyright © Iven Schlösser. The Inventory plugin is free software, licensed under the [GNU General Public License v3.0 only](LICENSE). You may use, modify and redistribute it. Anyone distributing a modified version must release it under the same license and make its source code available.
 
-It builds on the Jellyfin.Controller and Jellyfin.Model packages, licensed under the GNU General Public License v3.0 only. The title of its dashboard page is set in Plus Jakarta Sans, whose Latin letters it embeds under the SIL Open Font License 1.1.
+The Inventory plugin logo is not covered by this license. All rights reserved.
+
+The plugin builds on the Jellyfin.Controller and Jellyfin.Model packages, licensed under the GNU General Public License v3.0 only. The title of its dashboard page is set in Plus Jakarta Sans, whose Latin letters it embeds under the SIL Open Font License 1.1.
 
 The Inventory plugin is not affiliated with or endorsed by the Jellyfin project.

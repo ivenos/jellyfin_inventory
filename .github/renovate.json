@@ -22,16 +22,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^tests/run\\.sh$/"],
-      "matchStrings": ["_IMAGE=\"\\$\\{\\w+:-(?<depName>node):(?<currentValue>[^}]+)\\}\""],
+      "managerFilePatterns": ["/^tests/Tool\\.cs$/"],
+      "matchStrings": ["\"(?<depName>node):(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "docker"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/^tests/run\\.sh$/"],
-      "matchStrings": ["JSDOM_VERSION=\"\\$\\{JSDOM_VERSION:-(?<currentValue>[^}]+)\\}\""],
-      "depNameTemplate": "jsdom",
-      "datasourceTemplate": "npm"
     }
   ],
   "packageRules": [
@@ -64,7 +57,7 @@
     },
     {
       "matchManagers": ["nuget"],
-      "groupName": "Analyzers",
+      "groupName": ".NET tooling",
       "commitMessagePrefix": "ci:",
       "automerge": true,
       "schedule": ["* * * * 0,6"],

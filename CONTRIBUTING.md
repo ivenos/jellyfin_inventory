@@ -16,7 +16,7 @@ Everyone here follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 - A pull request changes one thing. If it changes behavior, it includes tests and a changelog entry.
 - At most five open pull requests per person. Drafts don't count.
 - Only you and the maintainer add commits to your pull request.
-- `sh tests/run.sh`, `dotnet format --verify-no-changes` and `ruff format --check` must pass.
+- `dotnet test`, `dotnet format --verify-no-changes` and `ruff format --check` must pass.
 - Fill in the pull request template.
 - Pull requests are squash-merged. The title becomes the commit subject, so it follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
 - Tick the [Contributor License Agreement](.github/CLA.md) box in the pull request description.
@@ -39,7 +39,7 @@ Everyone here follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 ```bash
 docker run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-  dotnet build -c Release
+  dotnet build Jellyfin.Plugin.Inventory -c Release
 ```
 
 - The build lands in `Jellyfin.Plugin.Inventory/bin/Release/net10.0/`.
@@ -47,23 +47,24 @@ docker run --rm --security-opt label=disable -u "$(id -u):$(id -g)" -e HOME=/tmp
 
 ### Tests
 
-`tests/run.sh` builds the plugin, starts a throwaway Jellyfin with it installed and checks the API against fixture videos it generates once:
+`dotnet test` builds the plugin, starts throwaway Jellyfin servers with it installed and checks the API and the page against sample media:
 
 ```bash
-sh tests/run.sh
-sh tests/run.sh --no-build     # reuse the existing build
-sh tests/run.sh --keep         # leave the server up to click through
+dotnet test -c Release
+dotnet test -c Release -- --filter-class '*.ExportTests'     # one class
 ```
 
-- It needs Docker, python3, curl and the npm registry.
-- `PORT` gives a run its own container and working directory. Runs side by side share the build, so all but one take `--no-build`.
-- CI runs it once per major and minor Jellyfin release from `targetAbi` in `build.yaml` on, as listed by `tests/versions.py`. The same sweep locally: `for v in $(python3 tests/versions.py); do JELLYFIN_IMAGE=jellyfin/jellyfin:$v sh tests/run.sh; done`
+- It needs the .NET 10 SDK, Docker, python3 and the npm registry.
+- The first run makes the media and a scanned library and keeps both in `~/.cache/jellyfin-inventory-tests`. Every server starts from a copy.
+- Tests that change nothing share one server through `[Collection<Reading>]`. The others get a server for their class through `IClassFixture<Fresh>`. Every test passes alone and in any order.
+- `tests/page.mjs` renders the page in jsdom against answers of the server and holds what it has to show.
+- `sh demo/serve.sh` starts a Jellyfin with the plugin and a sample library to click through.
+- CI runs the tests once per major and minor Jellyfin release from `targetAbi` in `build.yaml` on, as listed by `tests/versions.py`. The same sweep locally: `for v in $(python3 tests/versions.py); do JELLYFIN_IMAGE=jellyfin/jellyfin:$v dotnet test -c Release; done`
 - The compatibility tests always include the newest version of Jellyfin, without a waiting period.
-- There are no unit tests on the server side. `tests/page.mjs` renders the page in jsdom against the answers the same run recorded.
 - Formatting:
 
 ```bash
-dotnet format Jellyfin.Plugin.Inventory --verify-no-changes
+dotnet format --verify-no-changes
 ruff format --check
 ```
 
@@ -101,7 +102,7 @@ ruff format --check
 
 ### Translations
 
-- `Strings/en.json` is the source. `tests/check-strings.py` enforces that every other culture carries exactly its keys.
+- `Strings/en.json` is the source. The tests check that every other culture carries exactly its keys.
 - A new language also needs its words in `demo/web/strings.js`, taken from jellyfin-web's `src/strings`.
 - A language is one file named after the culture: `pt-BR.json` for a regional variant, `pt.json` for the language.
 - Take the wording from Jellyfin's own `strings/` where the term there fits.
@@ -147,7 +148,7 @@ Fixed
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with the sections in the order Security, Removed, Changed, Deprecated, Fixed, Added.
 - Every commit that changes something for users adds an entry under `Unreleased`. Changes to CI, tests and internal code get none.
 - An entry is one short sentence in plain words that anyone understands. Details belong in the README.
-- If users have to do something after an update, the entry starts with `**Breaking:**` and goes under `Changed` or `Removed`.
+- If users have to do something after an update or can no longer do something that worked before, the entry starts with `**Breaking:**` and goes under `Changed` or `Removed`.
 - If an entry comes from an issue or a pull request, it ends with the number: `(#12)`. The release turns the numbers into links.
 - `sh .github/scripts/changelog.sh check` checks the format.
 
@@ -192,12 +193,12 @@ Fixed
 - After the first release, Renovate adds updates that affect users to the changelog under `Changed`. Don't update dependencies in other pull requests.
 - [GitHub Actions](https://docs.github.com/en/actions) and base images use version tags, not commit SHAs or digests.
 - If Renovate doesn't track a dependency, add its update to the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
-- `Jellyfin.Controller`, `Jellyfin.Model`, and the Jellyfin and SDK images in `tests/run.sh` move by hand, with the Jellyfin version.
+- `Jellyfin.Controller`, `Jellyfin.Model`, the Jellyfin image in `tests/Tool.cs` and the SDK image move by hand, with the Jellyfin version.
 
 ### Jellyfin versions
 
-- A new Jellyfin release moves these together: the `Jellyfin.Controller` and `Jellyfin.Model` versions, `targetAbi` in `build.yaml`, `IMAGE` in `tests/run.sh`, and the version named in the README and under Build. `tests/run.sh` checks that they agree.
+- A new Jellyfin release moves these together: the `Jellyfin.Controller` and `Jellyfin.Model` versions, `targetAbi` in `build.yaml`, `Image` in `tests/Tool.cs`, and the version named in the README and under Build. The tests check that they agree.
 - `targetAbi` is the floor of the test matrix.
 - `node .github/scripts/language-names.mjs` rewrites `Jellyfin.Plugin.Inventory/LanguageNames.json` from Jellyfin's language list for the `Jellyfin.Controller` version. Run it after a move. The names come from the CLDR data of your Node version.
 - The dashboard around the demo is drawn after Jellyfin's own in `demo/web/shell.js` and `demo.css`, in Jellyfin's words from `demo/web/strings.js`. It follows a redesign by hand, and `.github/scripts/screenshots.sh` warns when the two differ.
-- A new .NET release also moves `TargetFramework` in the csproj, `framework` in `build.yaml`, `SDK_IMAGE` in `tests/run.sh`, the SDK image in the release workflow and under Build, and `net10.0` in the output path in `tests/run.sh`, `demo/serve.sh`, the release workflow and under Build, and the version named under Build and Code style.
+- A new .NET release also moves `TargetFramework` in both csproj files, `framework` in `build.yaml`, `dotnet-version` in the test workflow, the SDK image in `demo/serve.sh`, the release and test workflows and under Build, and `net10.0` in the output path in the csproj of the tests, `demo/serve.sh`, the release workflow and under Build, and the version named under Build, Tests and Code style.

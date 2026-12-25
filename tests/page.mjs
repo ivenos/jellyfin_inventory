@@ -5,12 +5,13 @@ const [html, schemaFile, ...itemFiles] = process.argv.slice(2);
 const schema = JSON.parse(readFileSync(schemaFile, 'utf8'));
 const source = readFileSync(html, 'utf8');
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const raised = [];
 const everywhere = { column: 'name', op: 'contains', value: 'a' };
 const videoOnly = { column: 'videoCodec', op: 'contains', value: 'hevc' };
 const bookmark = (type, filters) => '#/configurationpage?name=Inventory&mediaType=' + type + '&filters=' + encodeURIComponent(JSON.stringify(filters));
 const links = {
+    kept: '#/configurationpage?name=Inventory&mediaType=Movie&search=Blue',
     elsewhere: bookmark('MusicAlbum', [everywhere, videoOnly]),
+    typing: '#/configurationpage?name=Inventory&mediaType=Movie&search=Night&sortBy=size&descending=true',
     capped: bookmark('Movie', Array.from({ length: schema.MaxFilters + 1 }, (_, n) => ({ column: 'name', op: 'contains', value: 'a' + n }))),
 };
 
@@ -26,6 +27,7 @@ async function render(items, mode) {
     let downloads = 0;
     const saved = [];
     let failing = false;
+    let resized = false;
     let shrunk = false;
     const schemaGates = [gate(), gate()];
     const held = gate();
@@ -44,6 +46,7 @@ async function render(items, mode) {
     const asked = [];
     const listening = [];
     const fetched = [];
+    const credentials = [];
     const posted = [];
     const versioned = JSON.parse(JSON.stringify(schema));
     versioned.MediaTypes[0].Levels = [{ Level: 'Movie', Label: 'Movies' }, { Level: 'Version', Label: 'Versions' }];
@@ -53,7 +56,7 @@ async function render(items, mode) {
     // The second visit finds a library that has changed, so a discarded answer is visible.
     const changed = JSON.parse(JSON.stringify(schema));
     changed.MediaTypes.forEach(function (type) { type.Label = 'New ' + type.Label; });
-    const picking = ['toolbar', 'pick', 'scope', 'remove', 'late', 'pages', 'overcount', 'nested', 'elsewhere'].includes(mode);
+    const picking = ['toolbar', 'pick', 'scope', 'remove', 'late', 'pages', 'overcount', 'nested', 'elsewhere', 'mingled', 'markup', 'cuts', 'dialog'].includes(mode);
     const toasts = [];
     const targets = {
         Collections: [{ Id: 'c1', Name: 'Classics' }, { Id: 'c2', Name: 'Rainy, Weekend' }],
@@ -67,14 +70,20 @@ async function render(items, mode) {
         return { ...from, Rows: from.Rows.slice(start, start + Number(query.get('limit') || 100)) };
     };
     // A gate set here holds that kind of answer until the run opens it.
-    const slow = { items: null, targets: null, posted: null };
+    const slow = { items: null, children: null, listed: null, targets: null, posted: null, columns: null };
+    const languages = { toolbar: 'mr', digits: 'ar', lakh: 'hi-IN' };
+    const crowd = { ...openable, TotalCount: 120, TotalItems: 120, Rows: Array.from({ length: 120 }, (_, n) => ({ ...openable.Rows[0], Id: 'row' + n })) };
+    const dated = { ...items, Columns: [{ Key: 'dateAdded', Label: 'Date added', Format: 'Date' }], Rows: [{ Id: 'day', Values: { name: 'Day', dateAdded: '2024-03-01T23:30:00.0000000Z' } }] };
+    const markup = '<img src="x" alt="y"> & Co';
+    if (mode === 'markup') { targets.Collections[0].Name = markup; }
+    const marked = { ...openable, Columns: [...openable.Columns].reverse(), Rows: openable.Rows.map((row) => ({ ...row, Values: { ...row.Values, name: markup } })) };
     const after = (kind, value) => (slow[kind] ? slow[kind].held.then(() => value) : Promise.resolve(value));
 
     const dom = new JSDOM(source, {
         runScripts: 'dangerously',
         url: 'http://localhost/web/index.html' + (links[mode] ?? (mode === 'address' || mode === 'views' ? '#/configurationpage?name=Inventory' : '')),
         virtualConsole: new VirtualConsole()
-            .on('jsdomError', (e) => { if (!e.message.startsWith('Not implemented')) { raised.push(e.message); } }),
+            .on('jsdomError', (e) => { if (!e.message.startsWith('Not implemented')) { process.exitCode = 1; console.error(`${mode}: ${e.message}`); } }),
         beforeParse(window) {
             [window, window.document].forEach(function (target) {
                 const add = target.addEventListener.bind(target);
@@ -86,13 +95,17 @@ async function render(items, mode) {
             window.ApiClient = {
                 serverId: () => 'server',
                 accessToken: () => 'token',
+                getCurrentUserId: () => 'user',
                 getUrl: (path, params) => path + '?' + new window.URLSearchParams(params || {}),
                 getJSON: (url) => {
                     asked.push(url);
                     if (url.startsWith('Inventory/Schema')) {
-                        if (mode === 'down' || (mode === 'offline' && failing)) { return Promise.reject(new Error('no')); }
-                        if (mode === 'stuck' || mode === 'filter' || mode === 'tree' || mode === 'nested') { return Promise.resolve(deep); }
-                        if (mode === 'files') { return Promise.resolve(versioned); }
+                        if (mode === 'down' || (mode === 'offline' && failing === true)) { return Promise.reject(new Error('no')); }
+                        if (mode === 'stuck' || mode === 'filter' || ['tree', 'nested', 'mingled', 'crowd', 'markup', 'undone'].includes(mode)) { return Promise.resolve(deep); }
+                        if (mode === 'vacant') { return Promise.resolve({ ...schema, MediaTypes: [] }); }
+                        if (mode === 'typing') { return schemaGates[0].held.then(() => schema); }
+                        if (mode === 'files' || mode === 'cuts') { return Promise.resolve(versioned); }
+                        if (mode === 'offline' && resized) { return Promise.resolve({ ...schema, PageSize: 3 }); }
                         const call = ++served;
                         if (mode === 'gone') { return Promise.resolve(call > 1 ? narrowed : schema); }
                         if (mode === 'stale') {
@@ -105,7 +118,9 @@ async function render(items, mode) {
                     }
 
                     if (url.startsWith('Inventory/Items')) {
-                        if (mode === 'failed' || failing) { return Promise.reject(new Error('no')); }
+                        if (mode === 'failed' || (failing && (mode !== 'undone' || url.includes('parentIds=') === (failing === 'below')))) {
+                            return (slow.items ? slow.items.held : Promise.resolve()).then(() => { throw new Error('no'); });
+                        }
                         if (mode === 'columns' && url.includes('mediaType=MusicAlbum')) {
                             return music.held.then(() => ({ ...items, Columns: schema.Columns.filter((column) => ['name', 'subtitleTracks'].includes(column.Key)) }));
                         }
@@ -113,15 +128,40 @@ async function render(items, mode) {
                             return held.held.then(() => items);
                         }
 
-                        if ((mode === 'tree' || mode === 'nested') && url.includes('parentIds=')) {
+                        if (['tree', 'nested', 'mingled', 'crowd', 'undone'].includes(mode) && url.includes('parentIds=')) {
                             const ids = new window.URLSearchParams(url.split('?')[1]).get('parentIds').split(',');
-                            return Promise.resolve({ ...items, Rows: ids.flatMap((id) => [1, 2].map((n) => (
+                            return after('children', { ...items, Rows: ids.flatMap((id) => [1, 2].map((n) => (
                                 { Id: id + '-' + n, ParentId: id, Expandable: false, Values: { name: 'child ' + n } }))) });
                         }
 
+                        // The version an item plays by default goes by the item's id.
+                        if (mode === 'cuts' && url.includes('parentIds=')) {
+                            const ids = new window.URLSearchParams(url.split('?')[1]).get('parentIds').split(',');
+                            return Promise.resolve({ ...items, Rows: ids.flatMap((id) => [id, id + '-2'].map((version) => (
+                                { Id: version, ParentId: id, VersionOf: id, Expandable: false, Values: { name: 'cut' } }))) });
+                        }
+
+                        if (mode === 'cuts' && url.includes('search=cut')) {
+                            const [film, other] = items.Rows;
+                            const versions = [film.Id, film.Id + '-2'].map((id) => ({ ...film, Id: id, ParentId: film.Id, VersionOf: film.Id }));
+                            return Promise.resolve(paged(url, { ...items, TotalCount: 4, TotalItems: 2, Rows: [film, ...versions, other] }));
+                        }
+
+                        if (mode === 'offline' && url.includes('search=nothing')) { return Promise.resolve({ ...items, TotalCount: 0, TotalItems: 0, Rows: [] }); }
+                        if (mode === 'offline') { return Promise.resolve(paged(url, items)); }
                         if (mode === 'stuck' || mode === 'filter' || mode === 'tree') { return Promise.resolve(openable); }
+                        if (mode === 'undone') { return Promise.resolve({ ...openable, Rows: openable.Rows.slice(0, 2) }); }
+                        if (mode === 'crowd') { return Promise.resolve(crowd); }
+                        if (mode === 'dates') { return Promise.resolve(dated); }
+                        if (mode === 'markup') { return Promise.resolve(marked); }
+                        // Lists the children of the first row once a filter asks for their level.
+                        if (mode === 'mingled' && url.includes('level=Child')) {
+                            return Promise.resolve(paged(url, { ...items, TotalCount: 4, TotalItems: 4, Rows: [1, 2, 3, 4].map((n) => (
+                                { Id: items.Rows[0].Id + '-' + n, Expandable: false, Values: { name: 'child ' + n } })) }));
+                        }
                         if (mode === 'within') { return Promise.resolve({ ...items, Rows: items.Rows.map((row, at) => (at ? row : { ...row, Within: 'Shelf' })) }); }
-                        if (picking) { return after('items', paged(url, mode === 'nested' ? openable : items)); }
+                        if (mode === 'scope' && url.includes('search=Night')) { return after('items', paged(url, { ...items, TotalCount: 4, TotalItems: 4, Rows: items.Rows.slice(3) })); }
+                        if (picking) { return after('items', paged(url, ['nested', 'mingled', 'cuts'].includes(mode) ? openable : items)); }
                         if (shrunk) {
                             const kept = /startIndex=0\b/.test(url) ? items.Rows.slice(0, 2) : [];
                             return Promise.resolve({ ...items, Rows: kept, TotalCount: 2 });
@@ -141,8 +181,14 @@ async function render(items, mode) {
                     return Promise.reject(new Error('unexpected ' + url));
                 },
                 ajax: (options) => {
+                    if (options.url.startsWith('Inventory/Targets/Listed')) {
+                        const { Ids, All } = JSON.parse(options.data);
+                        const listed = (All.Search === 'Night' ? items.Rows.slice(3) : items.Rows).map((row) => row.Id);
+                        if (answer.unlisted) { return Promise.reject(new Error('no')); }
+                        return after('listed', Ids.filter((id) => (All.Level === 'Child' ? id.startsWith(listed[0] + '-') : listed.includes(id))));
+                    }
                     posted.push(options);
-                    if (!options.url.startsWith('Inventory/Targets')) { return Promise.resolve({}); }
+                    if (!options.url.startsWith('Inventory/Targets')) { return after('columns', {}); }
                     const body = JSON.parse(options.data);
                     if (options.url.startsWith('Inventory/Targets/Held')) {
                         // Only the server knows where an all-selection is, so one is taken to be in the first collection and every playlist.
@@ -152,7 +198,7 @@ async function render(items, mode) {
                             Playlists: targets.Playlists && (holds ? targets.Playlists : []),
                         });
                     }
-                    if (answer.fail) { return Promise.reject(answer.fail === true ? new Error('no') : answer.fail); }
+                    if (answer.fail) { return after('posted').then(() => { throw answer.fail === true ? new Error('no') : answer.fail; }); }
                     const known = targets.Collections.concat(targets.Playlists || []).filter((target) => target.Id === body.Id)[0];
                     return after('posted', { Id: body.Id || 'n1', Name: known ? known.Name : body.Name, Count: answer.Count, Skipped: answer.Skipped });
                 },
@@ -162,7 +208,7 @@ async function render(items, mode) {
                 hideLoadingMsg() { overlay = 0; },
                 alert(message) {
                     toasts.push(message);
-                    if (!picking && !['failed', 'retry', 'stuck', 'switch', 'down', 'offline', 'views'].includes(mode)) {
+                    if (!picking && !['failed', 'retry', 'stuck', 'switch', 'down', 'offline', 'views', 'refused', 'undone', 'kept'].includes(mode)) {
                         throw new Error('the page gave up: ' + message);
                     }
                 },
@@ -174,10 +220,11 @@ async function render(items, mode) {
             window.URL.revokeObjectURL = () => {};
             window.HTMLAnchorElement.prototype.click = function () { saved.push(this.download); };
             // The first export of a hung run never lands, the way a half open connection behaves.
-            window.fetch = (target) => (fetched.push(target), mode === 'hung' && ++downloads === 1
+            window.fetch = (target, options) => (fetched.push(target), credentials.push(options.headers.Authorization), mode === 'hung' && ++downloads === 1
                 ? new Promise(() => {})
                 : download.held.then(() => ({
-                    ok: true,
+                    ok: mode !== 'refused',
+                    status: mode === 'refused' ? 500 : 200,
                     headers: { get: (name) => (name === 'Content-Disposition' ? 'attachment; filename=inventory-sent.csv' : null) },
                     blob: () => Promise.resolve('bytes'),
                 })));
@@ -219,8 +266,8 @@ async function render(items, mode) {
     };
 
     if (mode === 'rtl') { window.document.documentElement.setAttribute('dir', 'rtl'); }
-    // An interface language with digits of its own and no strings of the plugin's.
-    if (mode === 'toolbar') { window.document.documentElement.setAttribute('lang', 'mr'); }
+    // Marathi has digits of its own and no strings of the plugin's.
+    if (languages[mode]) { window.document.documentElement.setAttribute('lang', languages[mode]); }
     show();
     await settle();
     const waiting = spinning();
@@ -247,6 +294,36 @@ async function render(items, mode) {
         return report;
     }
 
+    if (mode === 'dates') {
+        const shown = [];
+        window.document.documentElement.setAttribute('lang', 'de');
+        for (const chosen of [null, 'en_GB', '', 'no locale']) {
+            if (chosen !== null) { window.localStorage.setItem('user-datetimelocale', chosen); }
+            leave();
+            show();
+            await settle();
+            shown.push(all('#invBody td')[0]);
+        }
+        click('#invPickBtn');
+        const label = page.querySelector('#invBody td.invPick input').getAttribute('aria-label');
+        window.close();
+        return { shown: shown.join('|'), label: label };
+    }
+
+    if (mode === 'typing') {
+        change(page.querySelector('#invSearch'), 'Blue ', 'input');
+        const offered = () => ['#invColumnsBtn', '#invFilterBtn', '#invPickBtn', '#invExportBtn'].map((id) => !page.querySelector(id).disabled).join();
+        const early = offered();
+        schemaGates[0].open();
+        rows.open();
+        await typed();
+        await settle();
+        const report = { kept: [page.querySelector('#invSearch').value, requests().map((url) => param(url, 'search') + ':' + param(url, 'sortBy')).join(',')].join('/'),
+            offered: early + '/' + offered() };
+        window.close();
+        return report;
+    }
+
     if (mode === 'overlay') {
         leave();
         await settle();
@@ -256,9 +333,11 @@ async function render(items, mode) {
         schemaGates[0].open();
         await settle();
         const stolen = overlay;
+        const inert = () => window.document.querySelector('#invFilterPanel').inert;
+        const locked = inert();
         schemaGates[1].open();
         await settle();
-        const report = { pending: stolen, settled: overlay, tabs: all('.invType').join(',') };
+        const report = { locked: locked + '/' + inert(), pending: stolen, settled: overlay, tabs: all('.invType').join(',') };
         window.close();
         return report;
     }
@@ -277,12 +356,12 @@ async function render(items, mode) {
     rows.open();
     await settle();
 
-    if (mode === 'failed' || mode === 'down') {
+    if (mode === 'failed' || mode === 'down' || mode === 'vacant') {
         const report = {
             message: page.querySelector('#invEmpty').textContent.trim(),
             shown: page.querySelector('#invEmpty').style.display !== 'none',
             columns: page.querySelector('#invColumnsBtn').disabled,
-            dead: ['#invColumnsBtn', '#invCsv', '#invOds', '#invPrev', '#invNext']
+            dead: ['#invColumnsBtn', '#invFilterBtn', '#invCsv', '#invOds', '#invPrev', '#invNext']
                 .map((id) => page.querySelector(id).disabled).join(','),
         };
         window.close();
@@ -290,15 +369,108 @@ async function render(items, mode) {
     }
 
     if (mode === 'offline') {
-        leave();
-        await settle();
-        failing = true;
-        show();
-        await settle();
+        const back = async (fails) => {
+            leave();
+            await settle();
+            failing = fails;
+            show();
+            await settle();
+        };
+        await back(true);
         const report = {
             filters: page.querySelector('#invFilterBtn').disabled,
+            select: page.querySelector('#invPickBtn').disabled,
+            locked: page.querySelector('#invFilterPanel').inert,
+            overlay: overlay,
             rows: page.querySelectorAll('#invBody tr').length,
         };
+        failing = false;
+        // Left before the answer.
+        click('#invNext');
+        const first = param(requests().at(-1), 'startIndex');
+        await back(true);
+        failing = false;
+        click('#invNext');
+        await settle();
+        report.turned = first + '/' + param(requests().at(-1), 'startIndex');
+        change(page.querySelector('#invSearch'), 'Blue', 'input');
+        await back(false);
+        report.typed = param(requests().at(-1), 'search') + '/' + param(requests().at(-1), 'startIndex');
+        const sort = () => page.querySelector('#invHead th[data-key="name"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        sort();
+        await settle();
+        const order = param(requests().at(-1), 'descending');
+        failing = true;
+        sort();
+        await settle();
+        failing = false;
+        click('#invNext');
+        await settle();
+        report.sorted = String(param(requests().at(-1), 'descending') === order);
+        click('#invPickBtn');
+        page.querySelector('#invPickPage').click();
+        const offered = () => page.querySelector('#invPickAll').style.display === '';
+        const before = offered();
+        failing = true;
+        slow.items = gate();
+        for (const text of ['Red', 'Blue']) {
+            change(page.querySelector('#invSearch'), text, 'input');
+            await typed();
+        }
+        slow.items.open();
+        await settle();
+        slow.items = null;
+        report.picks = before + '/' + offered();
+        // The view answers, and the rows don't.
+        await back('rows');
+        failing = false;
+        click('#invNext');
+        await settle();
+        report.next = param(requests().at(-1), 'startIndex');
+        resized = true;
+        await back(false);
+        resized = false;
+        report.resized = param(requests().at(-1), 'startIndex') + '/' + param(requests().at(-1), 'limit');
+        const empty = () => page.querySelector('#invEmpty').style.display === '' && page.querySelector('#invEmpty').textContent;
+        change(page.querySelector('#invSearch'), 'nothing', 'input');
+        await typed();
+        await settle();
+        const none = empty();
+        await back(true);
+        report.nothing = String(none !== false && empty() === none);
+        change(page.querySelector('#invSearch'), 'Blue', 'input');
+        await back(false);
+        // Typed right before leaving, so the table on screen answers the search before.
+        change(page.querySelector('#invSearch'), 'Red', 'input');
+        await back(true);
+        report.outdated = page.querySelectorAll('#invBody tr').length + '/' + (empty() !== false && empty() !== none);
+        failing = true;
+        page.querySelectorAll('.invType')[1].click();
+        await settle();
+        await back(true);
+        report.blank = String(page.querySelector('#invEmpty').style.display === '' && page.querySelector('#invEmpty').textContent !== '');
+        window.close();
+        return report;
+    }
+
+    if (mode === 'kept') {
+        const report = {};
+        for (const [name, fails] of [['fine', false], ['rows', 'rows']]) {
+            failing = false;
+            change(page.querySelector('#invSearch'), 'Night', 'input');
+            await typed();
+            await settle();
+            leave();
+            window.location.hash = '#/dashboard';
+            await settle();
+            failing = fails;
+            toasts.length = 0;
+            const before = requests().length;
+            window.location.hash = links.kept;
+            show();
+            await settle();
+            report[name] = [requests().length - before, param(requests().at(-1), 'search'), toasts.length].join('/');
+        }
         window.close();
         return report;
     }
@@ -306,6 +478,7 @@ async function render(items, mode) {
     if (mode === 'scroll') {
         const scroller = page.querySelector('.invScroll');
         scroller.scrollTop = 300;
+        scroller.scrollLeft = 200;
         click('#invColumnsBtn');
         const year = page.querySelector('#invGroups input[data-key="year"]');
         year.checked = true;
@@ -314,7 +487,10 @@ async function render(items, mode) {
         const kept = scroller.scrollTop;
         click('#invNext');
         await settle();
-        const report = { kept: kept, turned: scroller.scrollTop };
+        const report = { kept: kept, turned: scroller.scrollTop, sideways: String(scroller.scrollLeft) };
+        page.querySelectorAll('.invType')[1].click();
+        await settle();
+        report.sideways += '/' + scroller.scrollLeft;
         window.close();
         return report;
     }
@@ -432,6 +608,107 @@ async function render(items, mode) {
         return report;
     }
 
+    if (mode === 'saving') {
+        const tick = (key) => {
+            const box = page.querySelector(`#invGroups input[data-key="${key}"]`);
+            box.checked = !box.checked;
+            box.dispatchEvent(new window.Event('change', { bubbles: true }));
+        };
+        click('#invColumnsBtn');
+        await settle();
+        const first = slow.columns = gate();
+        tick('year');
+        await settle();
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        tick('height');
+        click('#invCsv');
+        await settle();
+        const report = { waiting: posted.length + '/' + fetched.length };
+        slow.columns = null;
+        first.open();
+        await settle();
+        report.sent = posted.map((one) => ['year', 'height'].filter((key) => JSON.parse(one.data).includes(key)).join('+')).join(',') + '/' + fetched.length;
+        window.close();
+        return report;
+    }
+
+    if (mode === 'refused') {
+        click('#invCsv');
+        download.open();
+        await settle();
+        const report = { told: [toasts.join(','), saved.length, disabled(), credentials.join(',')].join('/') };
+        window.close();
+        return report;
+    }
+
+    if (mode === 'crowd') {
+        change(page.querySelector('#invExpand'), '1', 'change');
+        await settle();
+        const parents = requests().filter((url) => param(url, 'parentIds')).flatMap((url) => param(url, 'parentIds').split(','));
+        const order = [...page.querySelectorAll('#invBody tr')].map((tr) => tr.getAttribute('data-id'));
+        const report = { opened: [parents.length, new Set(parents).size, order.length,
+            order.every((id, at) => at % 3 === 0 || id === order[at - at % 3] + '-' + at % 3)].join('/') };
+
+        // Rows of 30 pixels under a view of 300, and a place that ends with the rows, as a browser keeps it.
+        const scroller = page.querySelector('.invScroll');
+        const drawn = () => [...page.querySelectorAll('#invBody tr')];
+        let top = 0;
+        Object.defineProperty(scroller, 'scrollTop', {
+            get: () => (top = Math.max(0, Math.min(top, drawn().length * 30 - 300))),
+            set: (value) => { top = value; },
+        });
+        scroller.getBoundingClientRect = () => ({ top: 0, bottom: 300 });
+        window.HTMLTableRowElement.prototype.getBoundingClientRect = function () {
+            const at = drawn().indexOf(this) * 30 - scroller.scrollTop;
+            return { top: at, bottom: at + 30 };
+        };
+        const redraw = async () => {
+            const box = page.querySelector('#invGroups input[data-key="year"]');
+            change(box, box.checked = !box.checked, 'change');
+            await settle();
+        };
+        const focused = () => drawn().indexOf(window.document.activeElement.closest('tr'));
+        const twice = async (between, later) => {
+            scroller.scrollTop = 9000;
+            drawn()[300].querySelector('.invTwisty').focus();
+            slow.children = gate();
+            await redraw();
+            const clamped = scroller.scrollTop;
+            if (between) { scroller.scrollTop = between; }
+            await redraw();
+            if (later) { scroller.scrollTop = later; }
+            slow.children.open();
+            await settle();
+            slow.children = null;
+            return [clamped, scroller.scrollTop, focused()].join('/');
+        };
+        report.place = [await twice(), await twice(600), await twice(0, 600)].join();
+        scroller.scrollTop = 900;
+        change(page.querySelector('#invExpand'), '0', 'change');
+        await settle();
+        report.folded = String(scroller.scrollTop);
+        window.close();
+        return report;
+    }
+
+    if (mode === 'digits' || mode === 'lakh') {
+        click('#invFilterBtn');
+        await settle();
+        const sent = [];
+        for (const [column, value] of mode === 'lakh' ? [['audioSampleRate', '1,23,456']]
+            : [['size', '\u0661\u066b\u0665'], ['audioSampleRate', '\u0664\u0668\u066c\u0660\u0660\u0660'], ['audioSampleRate', '48000'], ['audioSampleRate', '\u0966\uff11\uff10']]) {
+            change(page.querySelector('#invFilters select'), column, 'change');
+            await settle();
+            change(page.querySelector('#invFilters input'), value, 'input');
+            await typed();
+            await settle();
+            sent.push(JSON.parse(param(requests().at(-1), 'filters') || '[{}]')[0].value ?? 'none');
+        }
+        window.close();
+        return { sent: sent.join('|') };
+    }
+
     if (mode === 'early') {
         const before = requests().length;
         page.querySelectorAll('.invType')[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
@@ -470,6 +747,61 @@ async function render(items, mode) {
             after: twisty().getAttribute('aria-expanded'),
             children: page.querySelectorAll('#invBody tr[data-depth="1"]').length,
         };
+        window.close();
+        return report;
+    }
+
+    if (mode === 'undone') {
+        const expand = page.querySelector('#invExpand');
+        const size = page.querySelector('#invSize');
+        const below = () => page.querySelectorAll('#invBody tr[data-depth="1"]').length;
+        const tall = () => page.querySelector('.invScroll').classList.contains('invTall');
+        const report = { tall: String(tall()) };
+        failing = true;
+        const usual = size.value;
+        change(size, '250', 'change');
+        await settle();
+        report.size = String(size.value === usual);
+        change(expand, '1', 'change');
+        await settle();
+        report.closed = expand.value + '/' + below();
+        const box = page.querySelector('#invGroups input[data-key="year"]');
+        slow.columns = { held: Promise.reject(new Error('no')) };
+        change(box, box.checked = !box.checked, 'change');
+        await settle();
+        slow.columns = null;
+        report.column = String(box.checked) + '/' + !!page.querySelector('#invHead th[data-key="year"]');
+        failing = false;
+        change(expand, '1', 'change');
+        await settle();
+        report.tall += ',' + tall();
+        click('#invBody .invTwisty');
+        report.tall += ',' + tall();
+        change(expand, '0', 'change');
+        await settle();
+        toasts.length = 0;
+        failing = 'below';
+        change(expand, '1', 'change');
+        await settle();
+        report.below = expand.value + '/' + below() + '/' + toasts.length;
+        failing = false;
+        page.querySelector('#invHead th').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        const name = page.querySelector('#invGroups input[data-key="name"]');
+        slow.columns = { held: Promise.reject(new Error('no')) };
+        change(name, name.checked = false, 'change');
+        await settle();
+        slow.columns = null;
+        report.unticked = String(/sortBy=(\w+)/.exec(window.location.hash)?.[1]);
+        click('#invFilterBtn');
+        change(page.querySelector('#invFilters input'), 'a', 'input');
+        await typed();
+        await settle();
+        const listed = page.querySelectorAll('#invBody tr').length;
+        failing = true;
+        change(expand, '1', 'change');
+        await settle();
+        report.filtered = expand.value + '/' + (listed > 0 && page.querySelectorAll('#invBody tr').length === listed);
         window.close();
         return report;
     }
@@ -1100,6 +1432,180 @@ async function render(items, mode) {
         await typed();
         await settle();
         report.searched = all + '/' + picked() + '/' + pressed();
+        boxes()[0].click();
+        change(page.querySelector('#invSearch'), 'Night', 'input');
+        await typed();
+        await settle();
+        page.querySelector('#invPickPage').click();
+        report.across = picked();
+        page.querySelector('#invPickAll').click();
+        report.across += '/' + picked();
+        click('#invAddTo');
+        await settle();
+        change(page.querySelector('#invTarget'), 'Collection:c1', 'change');
+        await submit();
+        report.across += '/' + JSON.parse(posted.at(-1).data).Ids.join() + '/' + JSON.parse(posted.at(-1).data).All.Search;
+
+        const search = async (text) => {
+            change(page.querySelector('#invSearch'), text, 'input');
+            await typed();
+            await settle();
+        };
+        const whole = async () => {
+            page.querySelector('#invPickPage').click();
+            page.querySelector('#invPickAll').click();
+            await settle();
+            return picked();
+        };
+        click('#invPickBtn');
+        await search('');
+        click('#invNext');
+        await settle();
+        click('#invNext');
+        await settle();
+        boxes()[1].click();
+        await search('Night');
+        report.later = await whole();
+        await search('Blue');
+        boxes()[0].click();
+        await search('Night');
+        report.later += '/' + await whole();
+        await search('Blue');
+        report.later += '/' + picked() + '/' + boxes()[0]?.checked;
+
+        failing = true;
+        await search('Lost');
+        const lost = [toasts.at(-1), picked(), boxes().length, pressed()].join('/');
+        failing = false;
+        await search('');
+        report.failed = lost + '/' + boxes()[0]?.checked;
+
+        slow.items = gate();
+        change(page.querySelector('#invSearch'), 'Night', 'input');
+        await typed();
+        boxes()[1].click();
+        slow.items.open();
+        await settle();
+        slow.items = null;
+        report.loading = await whole();
+
+        const unanswered = async () => {
+            await search('Blue');
+            for (const box of boxes()) { if (box.checked) { box.click(); } }
+            answer.unlisted = true;
+            await search('');
+            click('#invNext');
+            await settle();
+            click('#invNext');
+            await settle();
+            boxes()[1].click();
+            await search('Night');
+            const count = await whole();
+            answer.unlisted = false;
+            return count;
+        };
+        report.again = await unanswered();
+        boxes()[0].click();
+        boxes()[0].click();
+        await settle();
+        report.again += '/' + picked();
+        report.unlisted = await unanswered();
+        slow.listed = gate();
+        boxes()[0].click();
+        boxes()[0].click();
+        await search('Blue');
+        slow.listed.open();
+        await settle();
+        slow.listed = null;
+        report.unlisted += '/' + picked();
+        await search('Night');
+        report.unlisted += '/' + await whole();
+
+        click('#invPickBtn');
+        slow.items = gate();
+        await tab(1);
+        const waiting = page.querySelector('#invPickBtn').disabled;
+        slow.items.open();
+        await settle();
+        report.switched = waiting + '/' + page.querySelector('#invPickBtn').disabled;
+
+        slow.items = gate();
+        failing = true;
+        tab(0);
+        tab(1);
+        slow.items.open();
+        await settle();
+        failing = false;
+        slow.items = null;
+        report.returned = page.querySelector('#invPickBtn').disabled + '/' + page.querySelector('.invType.selected').getAttribute('data-type');
+
+        await tab(0);
+        click('#invPickBtn');
+        boxes()[0].click();
+        window.history.replaceState(null, '', '#/configurationpage?name=Inventory&mediaType=MusicAlbum');
+        show();
+        await settle();
+        report.linked = page.querySelector('.invType.selected').getAttribute('data-type') + '/' + picked() + '/' + pressed();
+        window.close();
+        return report;
+    }
+
+    if (mode === 'cuts') {
+        const state = () => picked() + '/' + boxes().map((box) => (box.checked ? 1 : 0)).join('');
+        const sort = (key) => page.querySelector(`#invHead th[data-key="${key}"]`).dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        click('#invBody .invTwisty');
+        await settle();
+        click('#invPickBtn');
+        const report = { named: boxes().slice(0, 2).map((box) => box.getAttribute('aria-label')).join() };
+        boxes()[2].click();
+        report.version = state();
+        boxes()[1].click();
+        report.version += ',' + state();
+        page.querySelector('#invPickPage').click();
+        page.querySelector('#invPickAll').click();
+        boxes()[1].click();
+        report.all = state();
+        boxes()[2].click();
+        report.all += ',' + state();
+        change(page.querySelector('#invExpand'), '1', 'change');
+        await settle();
+        page.querySelector('#invPickPage').click();
+        change(page.querySelector('#invSize'), '100', 'change');
+        await settle();
+        change(page.querySelector('#invSearch'), 'cut', 'input');
+        await typed();
+        await settle();
+        report.items = page.querySelector('#invTotals').textContent.split(' · ')[0] + '/' + page.querySelector('#invPage').textContent;
+        boxes()[1].focus();
+        sort('size');
+        await settle();
+        report.items += '/' + (window.document.activeElement === boxes()[1]);
+        boxes()[2].click();
+        report.found = state();
+        page.querySelector('#invPickPage').click();
+        report.found += ',' + state();
+        change(page.querySelector('#invSize'), '2', 'change');
+        await settle();
+        report.items += '/' + page.querySelector('#invPage').textContent + '/' + page.querySelector('#invPickAll').textContent;
+        page.querySelector('#invPickAll').click();
+        await settle();
+        report.found += ',' + state();
+        boxes()[0].click();
+        click('#invNext');
+        await settle();
+        boxes()[1].click();
+        report.found += ',' + state() + '/' + page.querySelector('#invAddTo').disabled;
+        boxes()[0].click();
+        change(page.querySelector('#invSearch'), '', 'input');
+        await typed();
+        await settle();
+        report.found += ',' + state();
+        change(page.querySelector('#invExpand'), '1', 'change');
+        await settle();
+        boxes()[1].focus();
+        sort('size');
+        await settle();
+        report.focus = window.document.activeElement === boxes()[1];
         window.close();
         return report;
     }
@@ -1150,6 +1656,11 @@ async function render(items, mode) {
         answer.fail = { status: 422 };
         await submit();
         report.unfit = [toasts.at(-1), dialog.open, picked()].join('/');
+        page.querySelector('#invPickPage').click();
+        click('#invRemoveFrom');
+        await settle();
+        await submit();
+        report.kept = toasts.at(-1);
         window.close();
         return report;
     }
@@ -1223,6 +1734,19 @@ async function render(items, mode) {
         slow.posted.open();
         await settle();
         report.left = toasts.length - told;
+        show();
+        await settle();
+        if (!page.querySelector('#invPickPage')) { click('#invPickBtn'); }
+        if (!page.querySelector('#invPickPage').checked) { page.querySelector('#invPickPage').click(); }
+        widen.click();
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        click('#invAddTo');
+        await settle();
+        change(page.querySelector('#invTarget'), 'Collection:c1', 'change');
+        await submit();
+        const { SortBy, Descending } = JSON.parse(posted.at(-1).data).All;
+        report.order = String(param(requests().at(-1), 'sortBy') === SortBy && param(requests().at(-1), 'descending') === String(Descending) && SortBy === 'size');
         window.close();
         return report;
     }
@@ -1263,6 +1787,82 @@ async function render(items, mode) {
         return report;
     }
 
+    if (mode === 'dialog') {
+        const add = page.querySelector('#invAddTo');
+        const targeted = () => asked.concat(posted.map((one) => one.url)).filter((url) => url.startsWith('Inventory/Targets')).length;
+        const tick = () => {
+            if (!page.querySelector('#invPickPage')) { click('#invPickBtn'); }
+            if (!page.querySelector('#invPickPage').checked) { page.querySelector('#invPickPage').click(); }
+        };
+        tick();
+        add.click();
+        await settle();
+        const opened = page.querySelector('#invDialog').open;
+        leave();
+        const report = { left: opened + '/' + page.querySelector('#invDialog').open };
+        show();
+        await settle();
+        tick();
+        let refuse;
+        const held = () => { slow.targets = { held: new Promise((_, no) => { refuse = () => no(new Error('no')); }) }; };
+        held();
+        add.focus();
+        const before = targeted();
+        add.click();
+        page.querySelector('#invRemoveFrom').click();
+        add.click();
+        // A browser takes the focus off a button that is disabled.
+        window.document.activeElement.blur();
+        toasts.length = 0;
+        refuse();
+        await settle();
+        report.once = (targeted() - before) + '/' + toasts.length + '/' + focused();
+        held();
+        add.click();
+        leave();
+        report.idle = spinning() + '/' + add.disabled;
+        toasts.length = 0;
+        refuse();
+        await settle();
+        slow.targets = null;
+        show();
+        await settle();
+        tick();
+        add.click();
+        await settle();
+        change(page.querySelector('#invTarget'), 'Collection:c1', 'change');
+        answer.fail = true;
+        slow.posted = gate();
+        await submit();
+        leave();
+        report.idle += ',' + spinning() + '/' + page.querySelector('#invDialogCancel').disabled;
+        slow.posted.open();
+        await settle();
+        answer.fail = false;
+        slow.posted = null;
+        report.quiet = String(toasts.length);
+        show();
+        await settle();
+        tick();
+        page.querySelector('#invPickAll').click();
+        const asking = targeted();
+        change(page.querySelector('#invSearch'), 'Night', 'input');
+        add.click();
+        await settle();
+        report.dropped = picked() + '/' + (targeted() - asking);
+        change(page.querySelector('#invSearch'), '', 'input');
+        await typed();
+        click('#invFilterBtn');
+        await settle();
+        tick();
+        change(page.querySelector('#invFilters input'), 'a', 'input');
+        add.click();
+        await settle();
+        report.filtered = String(param(requests().at(-1), 'filters'));
+        window.close();
+        return report;
+    }
+
     if (mode === 'overcount') {
         click('#invPickBtn');
         change(page.querySelector('#invSearch'), 'Blue', 'input');
@@ -1276,7 +1876,69 @@ async function render(items, mode) {
         await settle();
         page.querySelector('#invPickPage').click();
         page.querySelector('#invPickAll').click();
+        click('#invAddTo');
+        await settle();
         const report = { all: picked() };
+        change(page.querySelector('#invTarget'), 'Collection:c1', 'change');
+        await submit();
+        report.body = posted.at(-1)?.data;
+        window.close();
+        return report;
+    }
+
+    if (mode === 'markup') {
+        const link = () => page.querySelector('#invBody td.name a');
+        click('#invPickBtn');
+        const report = {
+            names: [page.querySelectorAll('#invBody img').length, link().textContent === markup,
+                boxes()[0].getAttribute('aria-label') === 'Select ' + markup,
+                page.querySelector('#invBody .invTwisty').getAttribute('aria-label').endsWith(markup)].join('/'),
+        };
+        boxes()[0].click();
+        click('#invAddTo');
+        await settle();
+        const option = page.querySelector('#invTarget option[value="Collection:c1"]');
+        report.target = [page.querySelectorAll('#invDialog img').length, option.textContent === markup].join('/');
+        page.querySelector('#invDialog').close();
+        const old = link();
+        old.focus();
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        report.focused = (link() !== old) + '/' + (window.document.activeElement === link());
+        const second = boxes()[1];
+        second.focus();
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        report.focused += '/' + (boxes()[1] !== second) + '/' + (window.document.activeElement === boxes()[1]);
+        window.close();
+        return report;
+    }
+
+    if (mode === 'mingled') {
+        click('#invPickBtn');
+        click('#invBody .invTwisty');
+        await settle();
+        page.querySelector('#invBody tr[data-depth="1"] td.invPick input').click();
+        change(page.querySelector('#invExpand'), '1', 'change');
+        await settle();
+        click('#invFilterBtn');
+        await settle();
+        change(page.querySelector('#invFilters input'), 'a', 'input');
+        await typed();
+        await settle();
+        const report = { flat: picked() + '/' + boxes().map((box) => box.checked).join(',') };
+        click('#invNext');
+        await settle();
+        page.querySelector('#invPickPage').click();
+        const widen = page.querySelector('#invPickAll');
+        report.page = picked() + '/' + widen.style.display;
+        widen.click();
+        await settle();
+        report.all = picked();
+        click('#invPrev');
+        await settle();
+        boxes()[0].click();
+        report.unticked = picked();
         click('#invAddTo');
         await settle();
         change(page.querySelector('#invTarget'), 'Collection:c1', 'change');
@@ -1339,6 +2001,14 @@ async function render(items, mode) {
             await settle();
         }
         report.walks = walks.join(',');
+        const inner = () => page.querySelector('#invBody tr[data-depth="1"] td.invPick input');
+        const left = inner();
+        left.focus();
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
+        report.inner = (inner() !== left) + '/' + (window.document.activeElement === inner());
+        page.querySelector('#invHead th[data-key="size"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await settle();
 
         click('#invFilterBtn');
         await settle();
@@ -1397,6 +2067,7 @@ async function render(items, mode) {
             .concat(text('.invBrand a')).join('|'),
         grid: grid.join(' / '),
         totals: text('#invTotals'),
+        counted: text('#invTotals').split(' ').slice(0, 2).join(' '),
         pager: text('#invPage'),
         spinningWhileLoading: waiting,
         spinningAfterwards: spinning(),
@@ -1405,30 +2076,89 @@ async function render(items, mode) {
     return report;
 }
 
-const many = await render(read(itemFiles[0]));
-for (const [key, value] of Object.entries(many)) { console.log(`${key}=${value}`); }
-
-for (const [prefix, file] of [['one', itemFiles[1]], ['exact', itemFiles[2]]]) {
-    if (!file) { continue; }
-    const one = await render(read(file));
-    for (const key of ['rows', 'grid', 'totals', 'pager', 'headers']) {
-        console.log(`${prefix}.${key}=${one[key]}`);
-    }
-}
-
-for (const mode of ['hide', 'export', 'stale', 'overlay', 'hung', 'failed', 'down', 'offline', 'retry', 'stuck', 'beyond',
-    'filter', 'tree', 'twice', 'revisit', 'debounce', 'gone', 'units', 'scroll', 'controls', 'early', 'rtl', 'columns']) {
-    const extra = await render(read(itemFiles[0]), mode);
-    for (const [key, value] of Object.entries(extra)) { console.log(`${mode}.${key}=${value}`); }
-}
-
-// Checked here, beside the stubs they answer; run.sh sees a mismatch as something raised.
 const ids = read(itemFiles[0]).Rows.map((row) => row.Id);
-const listing = (level, filters, except) => ({ MediaType: 'Movie', Level: level, Search: '', Filters: filters, Except: except });
+const listing = (level, filters, except, sortBy = 'name') => ({ MediaType: 'Movie', Level: level, Search: '', Filters: filters, SortBy: sortBy, Descending: sortBy !== 'name', Except: except });
 const linked = [{ column: 'size', op: 'ge', value: '2147483648' }, { column: 'duration', op: 'le', value: '6' },
     { column: 'frameRate', op: 'ge', value: '23.976' },
     { column: 'quality', op: 'ge', value: '720p' }, { column: 'name', op: 'empty' }];
 const wanted = {
+    page: {
+        query: 'Inventory/Items?mediaType=Movie&level=Movie&columnLevel=Movie&search=&filters=&sortBy=&descending=false&startIndex=0&limit=2&culture=en',
+        headers: 'Name,Size,Duration,Size/hour,Video codec,Interlaced',
+        rows: '7',
+        tabs: 'Movies 7,Series 3,Music 3,Books 2,Audiobooks 5,Photos 3',
+        link: '#/details?id=' + ids[0] + '&serverId=server',
+        brand: 'https://github.com/ivenos/jellyfin_inventory|_blank|noopener noreferrer|Inventory',
+        counted: '7 items',
+        pager: '1 / 4',
+        spinningWhileLoading: '1',
+        spinningAfterwards: '0',
+    },
+    one: { rows: '1', counted: '1 item' },
+    // Values chosen so every formatting rule has one case it alone can satisfy.
+    exact: {
+        grid: [
+            'Exactly one gibibyte | 1.00 GB | 45 s | 3.73 GB | 128 kbit/s | 3/1/2024 | Yes | 1,234,567 | 2024',
+            'One byte short of it | 1.00 GB | 1 h 0 min |  | 1.50 Mbit/s |  | No | 0 | ',
+            'Children that disagree | Mixed | Mixed | Mixed | Mixed | Mixed | Mixed | 2 | Mixed',
+        ].join(' / '),
+        totals: '3 items · 2.00 GB · 1 h 1 min',
+        pager: '1 / 2',
+    },
+    hide: { busy: '1', stranded: '0' },
+    export: { during: 'true,true,1', after: 'false,false,0', saved: 'inventory-sent.csv' },
+    stale: { overlay: '0', tabs: 'New Movies 7,New Series 3,New Music 3,New Books 2,New Audiobooks 5,New Photos 3' },
+    overlay: { locked: 'true/false', pending: '1', settled: '0', tabs: 'New Movies 7,New Series 3,New Music 3,New Books 2,New Audiobooks 5,New Photos 3' },
+    hung: { during: 'true,true', after: 'false,false', spinning: '0' },
+    failed: { message: 'Could not load the inventory.', shown: 'true', columns: 'true', dead: 'true,false,false,false,true,true' },
+    down: { message: 'Could not load the inventory.', shown: 'true', columns: 'true', dead: 'true,true,true,true,true,true' },
+    vacant: { message: 'Nothing here.', shown: 'true', columns: 'true', dead: 'true,true,true,true,true,true' },
+    retry: { pager: '1 / 4', blank: 'false', asked: 'startIndex=2', sorted: 'sortBy=&descending=false&startIndex=4', revisit: '1' },
+    stuck: { opened: 'true', after: 'false', children: '0' },
+    beyond: { asked: '2,0', rows: '2', pager: '1 / 1' },
+    filter: {
+        opened: 'Child',
+        sent: '[{"column":"size","op":"ge","value":"1610612736"}]',
+        level: 'level=Child&columnLevel=Movie',
+        before: '7',
+        after: '0',
+        idle: '0',
+        button: 'Filters (1)',
+        exported: 'true,true,true',
+        capped: 'true',
+        bare: '[{"column":"size","op":"ge","value":"1610612736"},{"column":"name","op":"empty"}]',
+        valueless: '0',
+        freed: 'false',
+        restored: '7',
+    },
+    tree: { opened: '0,1,1,0,0,0,0,0,0/child 1,child 2', closed: '0,0,0,0,0,0,0' },
+    twice: { tabs: '6', schemas: '1', exports: '1' },
+    revisit: { asked: 'sortBy=size&descending=true&startIndex=2' },
+    debounce: { asked: 'startIndex=0', pager: '1 / 4' },
+    gone: { asked: '1', button: 'Filters', rows: '7' },
+    units: {
+        sent: '5400|128000|2147483648|1610612736|48000|23.976|134217728|none|none|2024-03-01|true|144p',
+        invalid: 'false|false|false|false|false|false|false|true|true|false|-|-',
+        classes: '144p,240p,360p,384p,404p,480p,540p,576p,720p,1080p,1440p,4K,8K',
+        picked: '720p',
+    },
+    scroll: { kept: '300', turned: '0', sideways: '200/0' },
+    controls: {
+        ticked: '["name","year","size","duration","sizePerHour","videoCodec","interlaced"]',
+        moved: '["size","name","duration","sizePerHour","videoCodec","interlaced"]',
+        sorted: 'size=true,size=false,name=false',
+        size: 'Inventory/PageSize?size=250&culture=en/0,250',
+        search: 'Blue',
+    },
+    early: { sorts: '-' },
+    rtl: { bare: '0', name: 'auto', totals: '3' },
+    columns: {
+        movie: 'duplicates,videoCodec,interlaced,height,audioCodec,subtitleTracks',
+        movieFilter: 'duplicates,videoCodec,interlaced,height,audioCodec,subtitleTracks',
+        music: 'artists,duplicates,audioCodec,subtitleTracks',
+        musicFilter: 'artists,duplicates,audioCodec',
+        carried: 'artists/artists,duplicates,videoCodec,interlaced,height,audioCodec,subtitleTracks',
+    },
     within: { shown: 'true/true/true' },
     elsewhere: {
         opened: 'MusicAlbum|' + JSON.stringify([everywhere]),
@@ -1441,7 +2171,27 @@ const wanted = {
         dropped: decodeURIComponent(bookmark('MusicAlbum', [everywhere])) + '/0/Filters (1)|1',
     },
     capped: { rows: String(schema.MaxFilters), sent: String(schema.MaxFilters), kept: String(schema.MaxFilters) },
-    switch: { select: 'true' },
+    switch: { selected: 'Series 3', rows: '0', headers: '0', totals: '', columns: 'true', select: 'true', boxes: '0', pager: '/true/true' },
+    kept: { fine: '1/Blue/0', rows: '1/Blue/1' },
+    undone: { tall: 'false,true,false', size: 'true', closed: '0/0', column: 'false/false',
+        below: '0/0/1', unticked: 'name', filtered: '0/true' },
+    offline: { rows: '2', filters: 'false', select: 'false', locked: 'false', overlay: '0', turned: '2/2', typed: 'Blue/0', blank: 'true', sorted: 'true', picks: 'true/true', next: '4', resized: '3/3', nothing: 'true', outdated: '0/true' },
+    typing: { kept: 'Blue /Blue:size', offered: 'false,false,false,false/true,true,true,true' },
+    saving: { waiting: '1/0', sent: 'year,year+height/1' },
+    refused: { told: 'Could not export the inventory./0/false,false/MediaBrowser Token="token"' },
+    crowd: { opened: '120/120/360/true', place: '3300/9000/300,3300/1800/300,3300/600/300', folded: '300' },
+    dates: { shown: '1.3.2024|01/03/2024|1.3.2024|1.3.2024', label: 'Select Day' },
+    digits: { sent: '1610612736|48000|48000|10' },
+    lakh: { sent: '123456' },
+    markup: { names: '0/true/true/true', target: '0/true', focused: 'true/true/true/true' },
+    mingled: {
+        flat: '1 selected/true,false',
+        page: '3 selected/',
+        all: 'All 4 selected',
+        unticked: '3 selected',
+        body: JSON.stringify({ Kind: 'Collection', Remove: false, Id: 'c1', Name: null, Ids: [],
+            All: listing('Child', JSON.stringify([{ column: 'name', op: 'contains', value: 'a' }]), [ids[0] + '-1']) }),
+    },
     files: { listed: 'Movie/Version/Movie/Version' },
     views: {
         unsorted: '#/configurationpage?name=Inventory&mediaType=Movie',
@@ -1509,6 +2259,23 @@ const wanted = {
         range: '4 selected/0111100',
         unranged: '1 selected/0100000',
         searched: 'All 7 selected/0 selected/true',
+        across: '3 selected/5 selected/' + ids[0] + '/Night',
+        later: 'All 4 selected/5 selected/1 selected/true',
+        failed: 'Could not load the inventory./1 selected/0/true/true',
+        loading: '6 selected',
+        unlisted: '5 selected/1 selected/All 4 selected',
+        switched: 'true/false',
+        again: '5 selected/All 4 selected',
+        returned: 'false/Series',
+        linked: 'MusicAlbum/0 selected/false',
+    },
+    cuts: {
+        named: 'Select Blue Harbour (2021),Select cut',
+        items: '2 items/1 / 1/true/1 / 2/Select all 2',
+        version: '1 selected/1110,0 selected/0000',
+        all: '6 selected/0001,All 7 selected/1111',
+        found: '1 selected/1110,2 selected/1111,All 2 selected/11,0 selected/00/true,1 selected/111000',
+        focus: 'true',
     },
     remove: {
         nothing: 'None of the selected items is in a collection or playlist./false',
@@ -1522,8 +2289,10 @@ const wanted = {
         books: 'Collections:New collection,Classics,Rainy, Weekend',
         failed: 'Could not change the collection or playlist./false/true/1 selected/0',
         unfit: 'None of the selected items can go into a collection./false/1 selected',
+        kept: 'Could not change the collection or playlist.',
     },
     late: {
+        order: 'true',
         unticked: 'false/1 selected',
         searched: 'false/0 selected',
         typed: 'Inventory/Items=Night,Inventory/Targets/true',
@@ -1540,12 +2309,21 @@ const wanted = {
         again: '1 selected//Select all 7',
         emptied: '0 selected/',
     },
+    dialog: {
+        left: 'true/false',
+        once: '1/1/invAddTo',
+        idle: '0/true,0/false',
+        quiet: '0',
+        dropped: '0 selected/0',
+        filtered: JSON.stringify([{ column: 'name', op: 'contains', value: 'a' }]),
+    },
     overcount: {
         all: 'All 7 selected',
         body: JSON.stringify({ Kind: 'Collection', Remove: false, Id: 'c1', Name: null, Ids: [], All: listing('Movie', '', []) }),
     },
     nested: {
         opened: '0x,1x,1x,0x',
+        inner: 'true/true',
         child: '1 selected/true',
         kept: '8 selected',
         keptBody: JSON.stringify({ Kind: 'Collection', Remove: false, Id: 'c1', Name: null, Ids: [ids[0] + '-1'], All: listing('Movie', '', []) }),
@@ -1553,22 +2331,19 @@ const wanted = {
         walks: '0:21,0:21',
         sorted: 'All 7 selected',
         listedBody: JSON.stringify({ Kind: 'Collection', Remove: false, Id: 'c1', Name: null, Ids: [],
-            All: listing('Child', JSON.stringify([{ column: 'name', op: 'contains', value: 'a' }]), []) }),
+            All: listing('Child', JSON.stringify([{ column: 'name', op: 'contains', value: 'a' }]), [], 'size') }),
         dropped: 'All 7 selected:0 selected,All 7 selected:0 selected',
         relisting: '/none',
     },
 };
 
+const answers = { one: itemFiles[1], exact: itemFiles[2] };
 for (const [mode, expected] of Object.entries(wanted)) {
-    const extra = await render(read(itemFiles[0]), mode);
-    for (const [key, value] of Object.entries(extra)) { console.log(`${mode}.${key}=${value}`); }
+    const report = await render(read(answers[mode] ?? itemFiles[0]), mode);
     for (const [key, value] of Object.entries(expected)) {
-        if (String(extra[key]) !== value) {
-            raised.push(`${mode}.${key}`);
-            console.error(`${mode}.${key}: expected '${value}', got '${extra[key]}'`);
+        if (String(report[key]) !== value) {
             process.exitCode = 1;
+            console.error(`${mode}.${key}: expected '${value}', got '${report[key]}'`);
         }
     }
 }
-
-console.log(`raised=${raised.length}`);

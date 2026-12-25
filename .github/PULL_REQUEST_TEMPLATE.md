@@ -22,7 +22,7 @@
 - [ ] I understand the problem, what this change does and why it's built this way
 - [ ] Tests added for the behavior that changed
 - [ ] An entry under `Unreleased` in `CHANGELOG.md` for what users will notice
-- [ ] `sh tests/run.sh`, `dotnet format --verify-no-changes` and `ruff format --check` pass
+- [ ] `dotnet test`, `dotnet format --verify-no-changes` and `ruff format --check` pass
 
 ---
 

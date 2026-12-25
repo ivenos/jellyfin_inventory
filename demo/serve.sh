@@ -8,14 +8,12 @@ CONTAINER="${CONTAINER:-jellyfin_inventory-demo-$PORT}"
 WORK="${INVENTORY_DEMO_DIR:-$HOME/.cache/jellyfin_inventory-demo-$PORT}"
 ROOT="${ROOT:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}"
 IMAGE="${JELLYFIN_IMAGE:-jellyfin/jellyfin:$(python3 "$ROOT/tests/versions.py" --root "$ROOT" | tail -n 1)}"
-# Taken from the test run, so the versions stay in one place.
-SDK_IMAGE="${SDK_IMAGE:-$(sed -n 's/^SDK_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/tests/run.sh")}"
+SDK_IMAGE="${SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}"
 case "$IMAGE" in *:)
     echo "tests/versions.py named no Jellyfin release" >&2
     exit 1
     ;;
 esac
-: "${SDK_IMAGE:?could not be read out of tests/run.sh}"
 BUILD=1
 LIBRARY_FLAGS=
 
@@ -36,7 +34,7 @@ if [ "$BUILD" = 1 ]; then
     docker run --rm --security-opt label=disable --user "$(id -u):$(id -g)" \
         -e HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e NUGET_PACKAGES=/nuget \
         -v "$ROOT:/src" -v "$WORK/nuget:/nuget" -w /src "$SDK_IMAGE" \
-        dotnet build -c Release --nologo
+        dotnet build Jellyfin.Plugin.Inventory -c Release --nologo
 fi
 
 DLL="$ROOT/Jellyfin.Plugin.Inventory/bin/Release/net10.0/Jellyfin.Plugin.Inventory.dll"

@@ -40,6 +40,12 @@ public sealed class Languages
         var spelled = RowFilter.Composed(language);
         while (true)
         {
+            // Jellyfin finds the language named Ga before the one with the code ga, which is Irish.
+            if (string.Equals(spelled, "ga", StringComparison.OrdinalIgnoreCase))
+            {
+                return "gle";
+            }
+
             if (_localization.FindLanguageInfo(spelled) is { } culture && Kept(culture) is { } code)
             {
                 return code;

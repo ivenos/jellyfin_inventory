@@ -31,10 +31,10 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.revision }}
 
-      - name: Check the formatting of the plugin
+      - name: Check the formatting of the C# code
         run: >-
           docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0
-          dotnet format Jellyfin.Plugin.Inventory --verify-no-changes
+          dotnet format --verify-no-changes
 
       # No moving major tag upstream.
       - uses: astral-sh/ruff-action@v4.1.0
@@ -72,6 +72,10 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.revision }}
 
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
       - env:
-          TAG: ${{ matrix.jellyfin }}
-        run: JELLYFIN_IMAGE=jellyfin/jellyfin:$TAG sh tests/run.sh
+          JELLYFIN_IMAGE: jellyfin/jellyfin:${{ matrix.jellyfin }}
+        run: dotnet test -c Release

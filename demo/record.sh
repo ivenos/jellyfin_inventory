@@ -3,9 +3,10 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-# Taken from the test run, so the versions stay in one place.
-NODE_IMAGE="${NODE_IMAGE:-$(sed -n 's/^NODE_IMAGE=.*:-\(.*\)}"/\1/p' "$ROOT/tests/run.sh")}"
+# Taken from the tests, so the version stays in one place.
+NODE_IMAGE="${NODE_IMAGE:-$(sed -n 's/.*"\(node:[^"]*\)".*/\1/p' "$ROOT/tests/Tool.cs")}"
 trap 'docker rm -f "${CONTAINER:-}" >/dev/null 2>&1 || true' EXIT
+trap 'exit 130' INT TERM
 . "$ROOT/demo/serve.sh"
 
 echo "== record =="
