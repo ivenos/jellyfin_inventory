@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
 ### Changed
 
 - A show kept in several folders of a library, such as on two drives, is one row when Jellyfin merges it, and so are its seasons.
@@ -59,7 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Breaking:** Filters on the HDR column need its new names, such as Dolby Vision (HDR10).
-- Each tab only offers the columns it can fill (#19).
+- Each tab only offers the columns it can fill ([#19]).
 - An item in several versions shows Mixed where they differ.
 - Quality shows the lowest with a plus, such as 720p+, instead of Mixed.
 - Names sort by their sort title, and The Matrix sorts under M.
@@ -90,7 +92,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The page address keeps the tab, search, filters and sort order (#15).
+- The page address keeps the tab, search, filters and sort order ([#15]).
 - A Duplicates column counts titles kept more than once.
 - Films, episodes, music videos and videos in several versions open to them.
 - A Versions level lists every file on its own.
@@ -103,7 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Pick rows and add them to a collection or playlist, or take them out again (#13).
+- Pick rows and add them to a collection or playlist, or take them out again ([#13]).
 - Collections and Playlists columns.
 
 ## [1.2.0] - 2026-10-25
@@ -128,7 +130,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A Genres column (#12).
+- A Genres column ([#12]).
 - Artists, Authors and Narrators columns, with the artists shown for albums and tracks by default.
 - An audiobook kept in several files is one row that opens to its files.
 - Search also finds artists, authors and narrators.
@@ -137,8 +139,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- A CSV names the unit of sizes, runtimes and bitrates in its header (#6).
-- An ODS shows runtimes as times, and sizes and bitrates with their unit (#6).
+- A CSV names the unit of sizes, runtimes and bitrates in its header ([#6]).
+- An ODS shows runtimes as times, and sizes and bitrates with their unit ([#6]).
 - A filter reads 48,000 as one number, not as 48.
 
 ### Fixed
@@ -155,7 +157,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A Quality column, from 144p to 8K, that sorts and filters by class (#7).
+- A Quality column, from 144p to 8K, that sorts and filters by class ([#7]).
 - `Schema` lists the quality classes in their order.
 - A failed export or column save shows a message of its own.
 
@@ -247,7 +249,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Export of the current view as CSV or ODS.
 - English, German, Spanish, French and Italian.
 
-[Unreleased]: https://github.com/ivenos/jellyfin_inventory/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/ivenos/jellyfin_inventory/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/ivenos/jellyfin_inventory/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ivenos/jellyfin_inventory/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ivenos/jellyfin_inventory/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ivenos/jellyfin_inventory/compare/v1.1.0...v1.2.0
@@ -255,3 +258,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [1.0.0]: https://github.com/ivenos/jellyfin_inventory/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/ivenos/jellyfin_inventory/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ivenos/jellyfin_inventory/releases/tag/v0.1.0
+[#19]: https://github.com/ivenos/jellyfin_inventory/issues/19
+[#15]: https://github.com/ivenos/jellyfin_inventory/issues/15
+[#13]: https://github.com/ivenos/jellyfin_inventory/issues/13
+[#12]: https://github.com/ivenos/jellyfin_inventory/issues/12
+[#7]: https://github.com/ivenos/jellyfin_inventory/issues/7
+[#6]: https://github.com/ivenos/jellyfin_inventory/issues/6
