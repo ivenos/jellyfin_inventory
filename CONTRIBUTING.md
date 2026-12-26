@@ -194,6 +194,7 @@ Fixed
 - [GitHub Actions](https://docs.github.com/en/actions) and base images use version tags, not commit SHAs or digests.
 - If Renovate doesn't track a dependency, add its update to the changelog with `sh .github/scripts/changelog.sh dependency NAME FROM TO`.
 - `Jellyfin.Controller`, `Jellyfin.Model`, the Jellyfin image in `tests/Tool.cs` and the SDK image move by hand, with the Jellyfin version.
+- The release and test workflows use the same `dotnet-version`, and Renovate moves it. It can be newer than `TargetFramework`.
 
 ### Jellyfin versions
 
@@ -201,4 +202,4 @@ Fixed
 - `targetAbi` is the floor of the test matrix.
 - `node .github/scripts/language-names.mjs` rewrites `Jellyfin.Plugin.Inventory/LanguageNames.json` from Jellyfin's language list for the `Jellyfin.Controller` version. Run it after a move. The names come from the CLDR data of your Node version.
 - The dashboard around the demo is drawn after Jellyfin's own in `demo/web/shell.js` and `demo.css`, in Jellyfin's words from `demo/web/strings.js`. It follows a redesign by hand, and `.github/scripts/screenshots.sh` warns when the two differ.
-- A new .NET release also moves `TargetFramework` in both csproj files, `framework` in `build.yaml`, `dotnet-version` in the test workflow, the SDK image in `demo/serve.sh`, the release and test workflows and under Build, and `net10.0` in the output path in the csproj of the tests, `demo/serve.sh`, the release workflow and under Build, and the version named under Build, Tests and Code style.
+- A new .NET release also moves `TargetFramework` in both csproj files, `framework` in `build.yaml`, the SDK image in `demo/serve.sh` and under Build, and `net10.0` in the output path in the csproj of the tests, `demo/serve.sh`, the release workflow and under Build, and the version named under Build, Tests and Code style.

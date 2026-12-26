@@ -31,10 +31,12 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.revision }}
 
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
       - name: Check the formatting of the C# code
-        run: >-
-          docker run --rm -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0
-          dotnet format --verify-no-changes
+        run: dotnet format --verify-no-changes
 
       # No moving major tag upstream.
       - uses: astral-sh/ruff-action@v4.1.0

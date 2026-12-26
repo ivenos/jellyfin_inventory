@@ -149,11 +149,13 @@ jobs:
       - name: Write the release notes
         run: sh .github/scripts/changelog.sh notes "${NAME#v}" > "$RUNNER_TEMP/notes.md"
 
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
       - name: Build the plugin archive
         run: |
-          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet build Jellyfin.Plugin.Inventory -c Release --nologo \
+          dotnet build Jellyfin.Plugin.Inventory -c Release --nologo \
             -p:Version="$PLUGIN_VERSION" -p:AssemblyVersion="$PLUGIN_VERSION" -p:FileVersion="$PLUGIN_VERSION"
           python3 .github/scripts/make-meta.py --version "$PLUGIN_VERSION" --out meta.json
           # Without -MM zip only fails where nothing at all matched, not where one name did not.

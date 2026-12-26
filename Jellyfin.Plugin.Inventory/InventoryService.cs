@@ -67,6 +67,8 @@ public sealed partial class InventoryService : IDisposable
 
     private Counted? _books;
 
+    private Counted? _shows;
+
     private Merged? _merged;
 
     /// <summary>
@@ -173,9 +175,23 @@ public sealed partial class InventoryService : IDisposable
     private int Count(BaseItemKind kind) => kind switch
     {
         BaseItemKind.Folder => BookCount(),
-        _ when kind == BaseItemKind.Series || Hierarchy.Versioned(kind) => Counts(kind).Rows,
+        BaseItemKind.Series => ShowCount(),
+        _ when Hierarchy.Versioned(kind) => Counts(kind).Rows,
         _ => Total(kind, []) - Total(kind, Enum.GetValues<ExtraType>())
     };
+
+    private int ShowCount()
+    {
+        var generation = Volatile.Read(ref _generation);
+        if (_shows is { } known && known.Generation == generation)
+        {
+            return known.Count;
+        }
+
+        var count = Stored(BaseItemKind.Series).DistinctBy(s => s.GetPresentationUniqueKey(), StringComparer.Ordinal).Count();
+        _shows = new Counted(generation, count);
+        return count;
+    }
 
     private int BookCount()
     {

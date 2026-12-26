@@ -13,8 +13,15 @@ public sealed class Drives(Library library) : Fresh(library)
 
     public const string Cuts = "Other Run (2022)";
 
+    public const string Wide = "Wide Run (2023)";
+
     protected override async Task Arrange()
     {
+        foreach (var drive in new[] { "first", "second", "extra" })
+        {
+            Server.Copy("shows/Long Run (2020)/Season 01", $"{drive}/{Wide}/Season 01");
+        }
+
         foreach (var drive in new[] { "first", "second" })
         {
             Server.Copy("shows/Long Run (2020)", $"{drive}/{Twice}");
@@ -23,7 +30,7 @@ public sealed class Drives(Library library) : Fresh(library)
 
         Server.Copy("shows/Long Run (2020)/Season 01", $"first/{Split}/Season 01");
         Server.Copy("shows/Long Run (2020)/Season 02", $"second/{Split}/Season 02");
-        await Server.AddLibrary("Drives", "tvshows", "/media/first", "/media/second");
+        await Server.AddLibrary("Drives", "tvshows", "/media/first", "/media/second", "/media/extra");
         await Server.Scan();
     }
 }
@@ -97,6 +104,26 @@ public sealed class MergedShowTests(Drives drives) : IClassFixture<Drives>
         var removed = await _server.Change(new { Kind = "Collection", Remove = true, Id = collection, Ids = new[] { show } });
         Assert.Equal((1, 0), (removed.Count, removed.Skipped));
         Assert.Null((await _server.Items("mediaType=Series", ["name", "collections"]))["Far Run"].Text("collections"));
+    }
+
+    [Fact]
+    public async Task AShowOnThreeDrivesIsOneRowInTheTableAndInACollection()
+    {
+        var show = (await _server.Items("mediaType=Series", ["name", "children", "dateAdded"]))["Wide Run"];
+        var folders = (await _server.Get("Items?recursive=true&includeItemTypes=Series&fields=DateCreated", await _server.AddKey())).GetProperty("Items").EnumerateArray()
+            .Where(i => i.GetProperty("Name").GetString() == "Wide Run").ToArray();
+        Assert.Equal(3, folders.Length);
+        Assert.Equal(3, show.Number("children"));
+        Assert.Equal(folders.Min(i => i.GetProperty("DateCreated").GetDateTime()), DateTime.Parse(show.Text("dateAdded")!, null, System.Globalization.DateTimeStyles.RoundtripKind));
+
+        var ids = folders.Select(i => i.GetProperty("Id").GetString()!).ToArray();
+        var made = await _server.Change(new { Kind = "Collection", Name = "Wide", Ids = ids });
+        Assert.Equal((1, 0), (made.Count, made.Skipped));
+        await _server.Post($"Collections/{made.Id}/Items?ids=" + string.Join(',', ids.Where(id => id != show.Id)));
+        Assert.Equal(3, (await _server.Change(new { Kind = "Collection", Remove = true, made.Id, Ids = new[] { show.Id } })).Count);
+
+        await _server.Post("Collections?name=Last&ids=" + ids.Max(StringComparer.Ordinal));
+        Assert.Equal("Last", (await _server.Items("mediaType=Series", ["name", "collections"]))["Wide Run"].Text("collections"));
     }
 
     [Fact]
