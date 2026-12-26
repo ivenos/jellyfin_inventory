@@ -183,7 +183,7 @@ Fixed
 - The plugin archive has a signed record of the commit and workflow that built it.
 - Publishing the draft adds the version to `manifest.json`, with the release notes as its changelog. Publishing it as a pre-release does not.
 - Notes edited after publishing, and a release that is deleted, reach `manifest.json` by hand.
-- Rebuild the README animation before every release.
+- Rebuild the README animation before a release if the page looks different than in the last one.
 - A published release is final. Its tag and files can't change.
 
 ### Dependencies
