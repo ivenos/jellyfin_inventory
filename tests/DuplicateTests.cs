@@ -128,15 +128,15 @@ public sealed class DuplicateTests(Twice twice) : IClassFixture<Twice>
         foreach (var drive in new[] { "second", "first" })
         {
             _server.Copy($"{drive}/{File} - 1080p.mkv", $"{drive}/{File} - 2160p.mkv");
-            await _server.Scan();
             files = [.. files, $"/media/{drive}/{File} - 2160p.mkv"];
 
-            // Jellyfin 12.0 lists the copy again only once it has a better version of its own.
-            var listed = drive == "second" && Tool.Image.EndsWith(":12.0", StringComparison.Ordinal) ? files[1..] : files;
+            // Jellyfin 12.0 leaves the copy on the other drive out until the scan after the one that adds the file.
+            await _server.Scan();
+            await _server.Scan();
             await _server.Until("each file is listed once", async () =>
                 (await _server.Items("mediaType=Movie&level=Version", ["name", "path"])).Rows
                     .Select(r => r.Text("path")!).Where(p => p.Contains(Twice.Upgraded, StringComparison.Ordinal))
-                    .Order(StringComparer.Ordinal).SequenceEqual(listed.Order(StringComparer.Ordinal)), 30);
+                    .Order(StringComparer.Ordinal).SequenceEqual(files.Order(StringComparer.Ordinal)), 30);
         }
     }
 
